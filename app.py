@@ -1,4 +1,4 @@
-from flask import Flask, render_template, request, session, redirect, url_for
+from flask import Flask, render_template, request, session, redirect, url_for, abort
 import re
 from datetime import date
 import calendar
@@ -186,7 +186,6 @@ def publico():
         "imagen":"publico.jpg",
         "etiqueta":"Servicio público",
         "descripcion":"Curso servicio público",
-        "precio":"$"+obtener_precio("C1"),
         "precio":"$"+formato_precio(
     obtener_precio("C1")
 ),
@@ -393,7 +392,15 @@ def admin_login():
         app.logger.error("ADMIN_PASSWORD no configurada")
         return render_template("admin_login.html", error="El acceso administrativo no está configurado. Contacta al responsable del sistema."), 503
 
-    if usuario == "admin" and hmac.compare_digest(clave.encode("utf-8"), clave_configurada.encode("utf-8")):
+    usuario_correcto = usuario == "admin"
+    clave_coincide = hmac.compare_digest(clave.encode("utf-8"), clave_configurada.encode("utf-8"))
+    # Diagnóstico temporal: nunca registrar credenciales ni sus derivados.
+    app.logger.warning(
+        "LOGIN DIAGNOSTICO: usuario_correcto=%s, variable_configurada=True, clave_coincide=%s, campos_presentes=%s",
+        usuario_correcto, clave_coincide,
+        "usuario" in request.form and "clave" in request.form
+    )
+    if usuario_correcto and clave_coincide:
         session.clear()
         session["admin"] = True
         return redirect(url_for("admin"))
@@ -409,89 +416,39 @@ def admin_login():
 )
 def admin():
 
-    if "admin" not in session:
+    if session.get("admin") is not True:
 
         return redirect(
             url_for("admin_login")
         )
 
-    conexion = sqlite3.connect(
-        "ventas.db"
-    )
-
-    cursor = conexion.cursor()
-
-    if request.method == "POST":
-
-        cursor.execute(
-            "SELECT curso FROM configuracion"
-        )
-
-        cursos = cursor.fetchall()
-
-        for curso in cursos:
-
-            nombre = curso[0]
-
-            nuevo_precio = request.form.get(
-                nombre
-            )
-
-            nuevo_precio = nuevo_precio.replace(
-                ".",
-                ""
-            )
-
-            cursor.execute(
-
-                """
-                UPDATE configuracion
-                SET precio=?
-                WHERE curso=?
-                """,
-
-                (
-                    nuevo_precio,
-                    nombre
-                )
-
-            )
-
-        conexion.commit()
-
-    cursor.execute(
-
-        """
-        SELECT curso, precio
-        FROM configuracion
-        """
-
-    )
-
-    datos = cursor.fetchall()
-
+    with sqlite3.connect("ventas.db") as conexion:
+        cursor = conexion.cursor()
+        if request.method == "POST":
+            cursos = cursor.execute("SELECT curso FROM configuracion").fetchall()
+            cambios = []
+            for (nombre,) in cursos:
+                valor = request.form.get(nombre, "").strip()
+                if not re.fullmatch(r"(?:[0-9]{1,9}|[0-9]{1,3}(?:\.[0-9]{3}){1,2})", valor):
+                    abort(400, description="Todos los precios deben ser números enteros válidos.")
+                precio = int(valor.replace(".", ""))
+                if precio <= 0:
+                    abort(400, description="Los precios deben ser mayores que cero.")
+                cambios.append((str(precio), nombre))
+            cursor.executemany("UPDATE configuracion SET precio=? WHERE curso=?", cambios)
+        datos = cursor.execute("SELECT curso, precio FROM configuracion").fetchall()
     conexion.close()
 
+    dashboard = dict.fromkeys(("total", "a2", "b1", "c1", "c2", "promo"), 0)
     try:
-
-        respuesta = requests.get(
-            GOOGLE_SCRIPT_URL, timeout=(5, 15)
-        )
-
-        dashboard = respuesta.json()
-
-    except:
-
-        dashboard = {
-
-            "total": 0,
-            "a2": 0,
-            "b1": 0,
-            "c1": 0,
-            "c2": 0,
-            "promo": 0
-
-        }
+        respuesta = requests.get(GOOGLE_SCRIPT_URL, timeout=(5, 15))
+        respuesta.raise_for_status()
+        resultado = respuesta.json()
+        if not isinstance(resultado, dict):
+            raise ValueError("Respuesta del dashboard inválida")
+        dashboard = {k: max(0, int(resultado[k])) for k in dashboard}
+    except (requests.RequestException, ValueError, TypeError, KeyError, OverflowError):
+        app.logger.warning("No se pudieron consultar las estadísticas de Google Sheets")
 
     return render_template(
 
@@ -525,6 +482,8 @@ def logout():
 # ==================================================
 @app.after_request
 def integrar_accesibilidad_global(respuesta):
+    if request.endpoint in {"admin_login", "admin", "logout"}:
+        respuesta.headers["Cache-Control"] = "no-store"
     # No modificar archivos estáticos, redirecciones ni respuestas no HTML.
     if (respuesta.mimetype != "text/html" or respuesta.is_streamed
             or respuesta.direct_passthrough or request.method == "HEAD"
