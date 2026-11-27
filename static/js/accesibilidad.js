@@ -18,6 +18,18 @@ document.addEventListener("DOMContentLoaded", () => {
     }
 
     const buttons = widget.querySelectorAll("[data-action]");
+    const colorToggle = document.getElementById("acc-color-toggle");
+    const colorPanel = document.getElementById("acc-color-panel");
+    const colorClose = document.getElementById("acc-color-close");
+    const colorReset = document.getElementById("acc-color-reset");
+    const colorInputs = widget.querySelectorAll('input[name="acc-color-mode"]');
+    const colorModes = {
+        normal: "Colores originales",
+        protanopia: "Protanopia",
+        deuteranopia: "Deuteranopia",
+        tritanopia: "Tritanopia",
+        grayscale: "Escala de grises"
+    };
     const STORAGE_KEY = "suroeste_accesibilidad";
 
     /* ==================================================
@@ -28,7 +40,7 @@ document.addEventListener("DOMContentLoaded", () => {
         fontSize: 100,
         contrast: false,
         reading: false,
-        color: false,
+        colorMode: "normal",
         links: false,
         cursor: false
     };
@@ -58,6 +70,14 @@ document.addEventListener("DOMContentLoaded", () => {
                 }
 
             });
+
+            // Migrar preferencias de la versión anterior.
+            if (!Object.prototype.hasOwnProperty.call(parsed, "colorMode") && parsed.color === true) {
+                settings.colorMode = "grayscale";
+            }
+            if (!Object.prototype.hasOwnProperty.call(colorModes, settings.colorMode)) {
+                settings.colorMode = "normal";
+            }
 
             settings.fontSize = Math.min(
                 200,
@@ -126,7 +146,42 @@ document.addEventListener("DOMContentLoaded", () => {
 
     }
 
+    function closeColorPanel(restoreFocus = true) {
+        if (!colorPanel || !colorToggle) return;
+        colorPanel.hidden = true;
+        colorToggle.setAttribute("aria-expanded", "false");
+        if (restoreFocus) colorToggle.focus();
+    }
+
+    function toggleColorPanel() {
+        if (!colorPanel || !colorToggle) return;
+        if (!colorPanel.hidden) {
+            closeColorPanel();
+            return;
+        }
+        colorPanel.hidden = false;
+        colorToggle.setAttribute("aria-expanded", "true");
+        const selected = [...colorInputs].find(input => input.checked);
+        if (selected) selected.focus();
+    }
+
+    function setColorMode(mode) {
+        if (!Object.prototype.hasOwnProperty.call(colorModes, mode)) return;
+        settings.colorMode = mode;
+        applySettings();
+        saveSettings();
+        showMessage(mode === "normal" ? "Colores originales restaurados." : "Modo de color: " + colorModes[mode]);
+    }
+
+    colorInputs.forEach(input => input.addEventListener("change", () => {
+        if (input.checked) setColorMode(input.value);
+    }));
+    if (colorClose) colorClose.addEventListener("click", () => closeColorPanel());
+    if (colorReset) colorReset.addEventListener("click", () => setColorMode("normal"));
+
     function closePanel(restoreFocus = true) {
+
+        closeColorPanel(false);
 
         panel.hidden = true;
 
@@ -160,7 +215,11 @@ document.addEventListener("DOMContentLoaded", () => {
         if (event.key === "Escape" && !panel.hidden) {
 
             event.preventDefault();
-            closePanel();
+            if (colorPanel && !colorPanel.hidden) {
+                closeColorPanel();
+            } else {
+                closePanel();
+            }
 
         }
 
@@ -277,10 +336,13 @@ document.addEventListener("DOMContentLoaded", () => {
             settings.reading
         );
 
-        document.body.classList.toggle(
-            "acc-color",
-            settings.color
-        );
+        document.body.classList.remove("acc-color");
+        Object.keys(colorModes).filter(mode => mode !== "normal").forEach(mode => {
+            document.body.classList.toggle("acc-" + mode, settings.colorMode === mode);
+        });
+        colorInputs.forEach(input => {
+            input.checked = input.value === settings.colorMode;
+        });
 
         document.body.classList.toggle(
             "acc-links",
@@ -326,6 +388,10 @@ document.addEventListener("DOMContentLoaded", () => {
             if (action === "reader") {
 
                 active = readingActive;
+
+            } else if (action === "color") {
+
+                active = settings.colorMode !== "normal";
 
             } else {
 
@@ -537,15 +603,8 @@ document.addEventListener("DOMContentLoaded", () => {
 
                 case "color":
 
-                    settings.color = !settings.color;
-
-                    showMessage(
-                        settings.color
-                            ? "Escala de grises activada."
-                            : "Colores originales restaurados."
-                    );
-
-                    break;
+                    toggleColorPanel();
+                    return;
 
                 case "links":
 
@@ -593,6 +652,7 @@ document.addEventListener("DOMContentLoaded", () => {
         stopReading();
 
         settings = { ...defaultSettings };
+        closeColorPanel(false);
 
         applySettings();
 

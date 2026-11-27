@@ -1,5 +1,8 @@
 
-<!-- MENÚ DE ACCESIBILIDAD WEB -->
+<!-- ==================================================
+     AUTOESCUELA SUROESTE
+     MENÚ DE ACCESIBILIDAD WEB
+================================================== -->
 
 <div id="acc-widget" class="acc-widget">
 
@@ -50,62 +53,262 @@
         <!-- Opciones de accesibilidad -->
         <div class="acc-grid">
 
-            <button type="button" class="acc-option" data-action="increase">
+            <!-- Aumentar letra -->
+            <button
+                type="button"
+                class="acc-option"
+                data-action="increase">
+
                 <span class="acc-icon">A+</span>
                 <span>Aumentar letra</span>
+
             </button>
 
-            <button type="button" class="acc-option" data-action="decrease">
+            <!-- Disminuir letra -->
+            <button
+                type="button"
+                class="acc-option"
+                data-action="decrease">
+
                 <span class="acc-icon">A−</span>
                 <span>Disminuir letra</span>
+
             </button>
 
-            <button type="button" class="acc-option" data-action="contrast" aria-pressed="false">
+            <!-- Alto contraste -->
+            <button
+                type="button"
+                class="acc-option"
+                data-action="contrast"
+                aria-pressed="false">
+
                 <span class="acc-icon">
                     <i class="fa-solid fa-circle-half-stroke" aria-hidden="true"></i>
                 </span>
+
                 <span>Alto contraste</span>
+
             </button>
 
-            <button type="button" class="acc-option" data-action="reading" aria-pressed="false">
+            <!-- Lectura fácil -->
+            <button
+                type="button"
+                class="acc-option"
+                data-action="reading"
+                aria-pressed="false">
+
                 <span class="acc-icon">
                     <i class="fa-solid fa-book-open" aria-hidden="true"></i>
                 </span>
+
                 <span>Lectura fácil</span>
+
             </button>
 
-            <button type="button" class="acc-option" data-action="reader" aria-pressed="false">
+            <!-- Lector de texto -->
+            <button
+                type="button"
+                class="acc-option"
+                data-action="reader"
+                aria-pressed="false">
+
                 <span class="acc-icon">
                     <i class="fa-solid fa-ear-listen" aria-hidden="true"></i>
                 </span>
+
                 <span>Lector de texto</span>
+
             </button>
 
-            <button type="button" class="acc-option" data-action="color" aria-pressed="false">
+            <!-- Daltonismo -->
+            <button
+                id="acc-color-toggle"
+                type="button"
+                class="acc-option"
+                data-action="color"
+                aria-expanded="false"
+                aria-controls="acc-color-panel"
+                aria-pressed="false">
+
                 <span class="acc-icon">
                     <i class="fa-solid fa-eye" aria-hidden="true"></i>
                 </span>
-                <span>Filtros de color</span>
+
+                <span>Daltonismo</span>
+
             </button>
 
-            <button type="button" class="acc-option" data-action="links" aria-pressed="false">
+            <!-- Resaltar enlaces -->
+            <button
+                type="button"
+                class="acc-option"
+                data-action="links"
+                aria-pressed="false">
+
                 <span class="acc-icon">
                     <i class="fa-solid fa-link" aria-hidden="true"></i>
                 </span>
+
                 <span>Resaltar enlaces</span>
+
             </button>
 
-            <button type="button" class="acc-option" data-action="cursor" aria-pressed="false">
+            <!-- Cursor grande -->
+            <button
+                type="button"
+                class="acc-option"
+                data-action="cursor"
+                aria-pressed="false">
+
                 <span class="acc-icon">
                     <i class="fa-solid fa-arrow-pointer" aria-hidden="true"></i>
                 </span>
+
                 <span>Cursor grande</span>
+
             </button>
 
         </div>
 
-        <!-- Restablecer preferencias -->
-        <button id="acc-reset" class="acc-reset" type="button">
+        <!-- ==================================================
+             SELECTOR DE DALTONISMO
+        ================================================== -->
+
+        <section
+            id="acc-color-panel"
+            class="acc-color-panel"
+            aria-labelledby="acc-color-title"
+            hidden>
+
+            <div class="acc-color-header">
+
+                <i class="fa-solid fa-eye" aria-hidden="true"></i>
+
+                <h3 id="acc-color-title">
+                    Daltonismo
+                </h3>
+
+                <button
+                    id="acc-color-close"
+                    class="acc-color-close"
+                    type="button"
+                    aria-label="Cerrar opciones de daltonismo">
+
+                    <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+
+                </button>
+
+            </div>
+
+            <p class="acc-color-description">
+                Selecciona el modo de color que facilite tu navegación.
+            </p>
+
+            <fieldset class="acc-color-options">
+
+                <legend>Modo de visualización</legend>
+
+                <!-- Colores originales -->
+                <label class="acc-color-option">
+
+                    <input
+                        type="radio"
+                        name="acc-color-mode"
+                        value="normal"
+                        checked>
+
+                    <span class="acc-color-info">
+                        <strong>Visión normal</strong>
+                        <small>Colores originales de la página.</small>
+                    </span>
+
+                </label>
+
+                <!-- Protanopia -->
+                <label class="acc-color-option">
+
+                    <input
+                        type="radio"
+                        name="acc-color-mode"
+                        value="protanopia">
+
+                    <span class="acc-color-info">
+                        <strong>Protanopia</strong>
+                        <small>Alternativa de color para dificultad con tonos rojos.</small>
+                    </span>
+
+                </label>
+
+                <!-- Deuteranopia -->
+                <label class="acc-color-option">
+
+                    <input
+                        type="radio"
+                        name="acc-color-mode"
+                        value="deuteranopia">
+
+                    <span class="acc-color-info">
+                        <strong>Deuteranopia</strong>
+                        <small>Alternativa de color para dificultad con tonos verdes.</small>
+                    </span>
+
+                </label>
+
+                <!-- Tritanopia -->
+                <label class="acc-color-option">
+
+                    <input
+                        type="radio"
+                        name="acc-color-mode"
+                        value="tritanopia">
+
+                    <span class="acc-color-info">
+                        <strong>Tritanopia</strong>
+                        <small>Alternativa de color para dificultad con tonos azules y amarillos.</small>
+                    </span>
+
+                </label>
+
+                <!-- Escala de grises -->
+                <label class="acc-color-option">
+
+                    <input
+                        type="radio"
+                        name="acc-color-mode"
+                        value="grayscale">
+
+                    <span class="acc-color-info">
+                        <strong>Escala de grises</strong>
+                        <small>Visualización sin saturación de colores.</small>
+                    </span>
+
+                </label>
+
+            </fieldset>
+
+            <button
+                id="acc-color-reset"
+                class="acc-color-reset"
+                type="button">
+
+                <i class="fa-solid fa-rotate-left" aria-hidden="true"></i>
+
+                Restablecer colores
+
+            </button>
+
+            <p class="acc-color-note">
+                Los ajustes de color son ayudas visuales y pueden
+                resultar útiles según las preferencias de cada persona.
+            </p>
+
+        </section>
+
+        <!-- Restablecer todas las preferencias -->
+        <button
+            id="acc-reset"
+            class="acc-reset"
+            type="button">
 
             <i class="fa-solid fa-rotate-left" aria-hidden="true"></i>
 
@@ -121,9 +324,13 @@
             aria-live="polite">
         </div>
 
+        <!-- Pie del menú -->
         <div class="acc-footer">
+
             Autoescuela SUROESTE
+
             <small>Accesibilidad e inclusión digital</small>
+
         </div>
 
     </section>
