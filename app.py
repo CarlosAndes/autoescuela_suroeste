@@ -381,33 +381,25 @@ def separar_cupo():
     return render_template("confirmacion.html", estado="ok", mensaje="Recibimos tu solicitud. La reserva queda pendiente de la verificación del pago por parte de la autoescuela.")
 
 # PANEL ADMIN
-@app.route(
-    "/admin_login",
-    methods=["GET","POST"]
-)
+@app.route("/admin_login", methods=["GET", "POST"])
 def admin_login():
+    if request.method == "GET":
+        return render_template("admin_login.html")
 
-    if request.method == "POST":
+    usuario = request.form.get("usuario", "").strip()
+    clave = request.form.get("clave", "")
+    clave_configurada = os.environ.get("ADMIN_PASSWORD")
+    if not clave_configurada:
+        app.logger.error("ADMIN_PASSWORD no configurada")
+        return render_template("admin_login.html", error="El acceso administrativo no está configurado. Contacta al responsable del sistema."), 503
 
-        usuario = request.form["usuario"]
-        clave = request.form["clave"]
+    if usuario == "admin" and hmac.compare_digest(clave.encode("utf-8"), clave_configurada.encode("utf-8")):
+        session.clear()
+        session["admin"] = True
+        return redirect(url_for("admin"))
 
-        if (
-            usuario == "admin"
-            and
-            bool(os.environ.get("ADMIN_PASSWORD"))
-            and hmac.compare_digest(clave.encode("utf-8"), os.environ["ADMIN_PASSWORD"].encode("utf-8"))
-        ):
+    return render_template("admin_login.html", error="Usuario o contraseña incorrectos. Verifica tus credenciales e inténtalo nuevamente."), 401
 
-            session["admin"] = True
-
-            return redirect(
-                url_for("admin")
-            )
-
-    return render_template(
-        "admin_login.html"
-    )
 
 # PANEL ADMIN
 
