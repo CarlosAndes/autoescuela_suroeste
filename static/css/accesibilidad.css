@@ -837,3 +837,76 @@ body.acc-cursor * {
 @media (prefers-reduced-motion: reduce) {
     #acc-widget *, #acc-widget { animation: none !important; transition: none !important; }
 }
+
+/* ==================================================
+   RESERVA MÓVIL: ESPACIO PROPIO PARA ACCESIBILIDAD
+   El contenido se desplaza sin pasar debajo del botón cerrado.
+================================================== */
+@media (max-width: 600px) {
+    html:has(body.reserva-page > .reserva-scroll-area) {
+        height: 100%;
+        overflow: hidden;
+    }
+    body.reserva-page:has(> .reserva-scroll-area) {
+        display: grid;
+        grid-template-rows: minmax(0, 1fr) auto;
+        height: 100vh;
+        height: 100dvh;
+        min-height: 0;
+        overflow: hidden;
+        margin: 0;
+    }
+    body.reserva-page > .reserva-scroll-area {
+        min-height: 0;
+        min-width: 0;
+        overflow: auto;
+        scroll-padding: 12px;
+    }
+    body.reserva-page > #acc-widget {
+        position: relative;
+        left: auto;
+        right: auto;
+        bottom: auto;
+        top: auto;
+        padding: 8px 12px max(8px, env(safe-area-inset-bottom));
+        background: #f6f9f7;
+        border-top: 1px solid #b8c9bf;
+        width: 100%;
+    }
+    body.reserva-page > #acc-widget .acc-panel {
+        bottom: calc(100% + 8px);
+        left: 12px;
+        max-height: calc(100vh - 100px);
+        max-height: calc(100dvh - 100px - env(safe-area-inset-bottom));
+    }
+    body.reserva-page > #acc-widget > .acc-status {
+        left: 76px;
+        bottom: 12px;
+        width: min(240px, calc(100% - 88px));
+    }
+    body.reserva-page.acc-contrast > #acc-widget {
+        background: #000;
+        border-color: #fff;
+    }
+}
+/* Foco visible y contraste en cualquier página de reserva. */
+body.reserva-page :is(a, button, input, select, textarea):not(#acc-widget *):focus-visible {
+    outline: 3px solid #17683b;
+    outline-offset: 3px;
+}
+body.reserva-page.acc-contrast :is(a, button, input, select, textarea):not(#acc-widget *):focus-visible {
+    outline-color: #ffff00;
+}
+/* Las paletas también deben alcanzar el formulario de reserva. */
+body.reserva-page:is(.acc-protanopia, .acc-deuteranopia, .acc-tritanopia):not(.acc-contrast) {
+    --green: var(--acc-alt-primary);
+    --deep: var(--acc-alt-dark);
+    --pale: var(--acc-alt-light);
+}
+body.reserva-page:is(.acc-protanopia, .acc-deuteranopia, .acc-tritanopia):not(.acc-contrast) .reserva-header {
+    background: var(--acc-alt-dark) !important;
+}
+body.reserva-page:is(.acc-protanopia, .acc-deuteranopia, .acc-tritanopia):not(.acc-contrast) :is(.reserva-button, .reserva-whatsapp) {
+    background: var(--acc-alt-primary) !important;
+    color: #fff !important;
+}
