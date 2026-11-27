@@ -1,0 +1,429 @@
+
+/* ==================================================
+   AUTOESCUELA SUROESTE
+   MÓDULO DE ACCESIBILIDAD WEB
+================================================== */
+
+.acc-widget {
+    --acc-primary: #07354b;
+    --acc-secondary: #104c68;
+    --acc-white: #ffffff;
+    --acc-green: #b5ef72;
+
+    font-family: Arial, sans-serif;
+    position: fixed;
+    bottom: 24px;
+    left: 20px;
+    z-index: 99999;
+    line-height: 1.4;
+}
+
+.acc-widget,
+.acc-widget * {
+    box-sizing: border-box;
+}
+
+.acc-widget [hidden] {
+    display: none !important;
+}
+
+/* ==================================================
+   BOTÓN FLOTANTE
+================================================== */
+
+.acc-toggle {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 58px;
+    height: 58px;
+    border: 2px solid #ffffff;
+    border-radius: 50%;
+    background: var(--acc-primary);
+    color: #ffffff;
+    font-size: 30px;
+    cursor: pointer;
+    box-shadow: 0 5px 20px rgba(0, 0, 0, 0.25);
+    transition: transform 0.2s, background 0.2s;
+}
+
+.acc-toggle:hover {
+    background: var(--acc-secondary);
+    transform: scale(1.08);
+}
+
+/* ==================================================
+   PANEL PRINCIPAL
+================================================== */
+
+.acc-panel {
+    position: absolute;
+    bottom: 76px;
+    left: 0;
+    width: 320px;
+    max-width: calc(100vw - 32px);
+    max-height: calc(100dvh - 110px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    background: var(--acc-primary);
+    color: #ffffff;
+    border: 1px solid #497084;
+    border-radius: 24px;
+    padding: 20px;
+    box-shadow: 0 15px 45px rgba(0, 0, 0, 0.28);
+    animation: acc-open 0.22s ease-out;
+    scrollbar-width: thin;
+    scrollbar-color: #7295a6 transparent;
+}
+
+@keyframes acc-open {
+    from {
+        opacity: 0;
+        transform: translateY(12px);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+/* ==================================================
+   ENCABEZADO
+================================================== */
+
+.acc-header {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 12px;
+}
+
+.acc-header > i {
+    font-size: 26px;
+    color: #ffffff;
+}
+
+.acc-header h2 {
+    flex: 1;
+    margin: 0;
+    color: #ffffff;
+    font-size: 19px;
+    font-weight: 700;
+    line-height: 1.3;
+}
+
+.acc-close {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 36px;
+    height: 36px;
+    border: 0;
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.12);
+    color: #ffffff;
+    font-size: 19px;
+    cursor: pointer;
+}
+
+.acc-close:hover {
+    background: rgba(255, 255, 255, 0.25);
+}
+
+.acc-description {
+    color: #d6e5ed;
+    font-size: 13px;
+    text-align: center;
+    margin: 0 0 20px;
+}
+
+/* ==================================================
+   CUADRÍCULA DE OPCIONES
+================================================== */
+
+.acc-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+}
+
+.acc-option {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 9px;
+    min-height: 108px;
+    width: 100%;
+    padding: 10px 5px;
+    border: 2px solid transparent;
+    border-radius: 14px;
+    background: rgba(255, 255, 255, 0.06);
+    color: #ffffff;
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 500;
+    text-align: center;
+    line-height: 1.3;
+    cursor: pointer;
+    transition: background 0.2s, border-color 0.2s;
+}
+
+.acc-option:hover {
+    background: rgba(255, 255, 255, 0.15);
+}
+
+/* ICONOS */
+
+.acc-icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 58px;
+    height: 58px;
+    border-radius: 15px;
+    background: #ffffff;
+    color: var(--acc-primary);
+    font-size: 28px;
+    font-weight: 800;
+    flex-shrink: 0;
+}
+
+/* OPCIÓN ACTIVADA */
+
+.acc-option.active,
+.acc-option[aria-pressed="true"] {
+    background: rgba(181, 239, 114, 0.15);
+    border-color: var(--acc-green);
+}
+
+.acc-option.active .acc-icon,
+.acc-option[aria-pressed="true"] .acc-icon {
+    background: var(--acc-green);
+    color: #173308;
+}
+
+/* ==================================================
+   RESTABLECER CONFIGURACIÓN
+================================================== */
+
+.acc-reset {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 9px;
+    width: 100%;
+    min-height: 44px;
+    margin-top: 18px;
+    padding: 12px 8px;
+    border: 1px solid #7295a6;
+    border-radius: 12px;
+    background: transparent;
+    color: #ffffff;
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.2s;
+}
+
+.acc-reset:hover {
+    background: rgba(255, 255, 255, 0.15);
+}
+
+.acc-reset i {
+    font-size: 17px;
+}
+
+/* ==================================================
+   MENSAJES Y PIE DEL PANEL
+================================================== */
+
+.acc-status {
+    font-size: 12px;
+    color: #c8f7a1;
+    text-align: center;
+    line-height: 1.4;
+}
+
+.acc-status:not(:empty) {
+    margin-top: 12px;
+}
+
+.acc-footer {
+    margin-top: 16px;
+    padding-top: 14px;
+    border-top: 1px solid rgba(255, 255, 255, 0.25);
+    color: #ffffff;
+    font-size: 12px;
+    font-weight: 700;
+    text-align: center;
+}
+
+.acc-footer small {
+    display: block;
+    margin-top: 4px;
+    font-size: 11px;
+    font-weight: 400;
+    color: #c3d8e4;
+}
+
+/* ==================================================
+   NAVEGACIÓN MEDIANTE TECLADO
+================================================== */
+
+.acc-widget button:focus-visible {
+    outline: 3px solid #ffda44;
+    outline-offset: 3px;
+}
+
+/* ==================================================
+   MODO ALTO CONTRASTE
+================================================== */
+
+body.acc-contrast {
+    background: #000000 !important;
+    color: #ffffff !important;
+}
+
+body.acc-contrast
+:is(header, main, footer, section, article, div, nav, aside)
+:not(#acc-widget, #acc-widget *) {
+    background-color: #000000 !important;
+    background-image: none !important;
+    color: #ffffff !important;
+    border-color: #ffffff !important;
+    box-shadow: none !important;
+}
+
+body.acc-contrast
+:is(h1, h2, h3, h4, h5, h6, p, span, small, strong, label, li)
+:not(#acc-widget *) {
+    color: #ffffff !important;
+    text-shadow: none !important;
+}
+
+body.acc-contrast a:not(#acc-widget *) {
+    color: #ffff00 !important;
+    text-decoration: underline !important;
+}
+
+body.acc-contrast
+:is(button, input, select, textarea)
+:not(#acc-widget *) {
+    background: #000000 !important;
+    color: #ffffff !important;
+    border: 1px solid #ffffff !important;
+}
+
+body.acc-contrast :focus-visible {
+    outline: 3px solid #ffff00 !important;
+    outline-offset: 3px;
+}
+
+/* ==================================================
+   MODO LECTURA FÁCIL
+================================================== */
+
+body.acc-reading
+:is(p, h1, h2, h3, h4, h5, h6, a, label, input,
+textarea, button, select, span, small, strong, li)
+:not(#acc-widget *, i, [class*="fa-"]) {
+    font-family: Verdana, Arial, sans-serif !important;
+    letter-spacing: 0.06em !important;
+    word-spacing: 0.12em !important;
+    line-height: 1.7 !important;
+}
+
+/* ==================================================
+   FILTROS DE COLOR
+================================================== */
+
+body.acc-color > :not(#acc-widget):not(script):not(style) {
+    filter: grayscale(100%);
+}
+
+/* ==================================================
+   RESALTAR ENLACES
+================================================== */
+
+body.acc-links a:not(#acc-widget *) {
+    outline: 2px solid #e9bd00 !important;
+    outline-offset: 2px;
+    background-color: #ffff00 !important;
+    color: #000000 !important;
+    text-decoration: underline !important;
+}
+
+body.acc-links a:not(#acc-widget *) * {
+    color: #000000 !important;
+}
+
+/* ==================================================
+   CURSOR GRANDE
+================================================== */
+
+body.acc-cursor,
+body.acc-cursor * {
+    cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='40' viewBox='0 0 40 40'%3E%3Cpath d='M3 2 L3 32 L12 24 L20 37 L26 33 L18 21 L32 21 Z' fill='black' stroke='white' stroke-width='2'/%3E%3C/svg%3E") 3 2, auto !important;
+}
+
+/* ==================================================
+   ADAPTACIÓN PARA CELULARES
+================================================== */
+
+@media (max-width: 600px) {
+
+    .acc-widget {
+        bottom: max(16px, env(safe-area-inset-bottom));
+        left: 12px;
+    }
+
+    .acc-toggle {
+        width: 52px;
+        height: 52px;
+        font-size: 27px;
+    }
+
+    .acc-panel {
+        bottom: 64px;
+        width: 300px;
+        max-width: calc(100vw - 24px);
+        padding: 16px;
+        border-radius: 20px;
+    }
+
+    .acc-grid {
+        gap: 8px;
+    }
+
+    .acc-option {
+        min-height: 96px;
+        font-size: 12px;
+    }
+
+    .acc-icon {
+        width: 50px;
+        height: 50px;
+        font-size: 25px;
+        border-radius: 12px;
+    }
+
+    .acc-header h2 {
+        font-size: 18px;
+    }
+}
+
+/* ==================================================
+   REDUCIR ANIMACIONES
+================================================== */
+
+@media (prefers-reduced-motion: reduce) {
+
+    .acc-widget,
+    .acc-widget * {
+        animation: none !important;
+        transition: none !important;
+    }
+}

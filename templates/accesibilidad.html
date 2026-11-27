@@ -1,0 +1,131 @@
+
+<!-- MENÚ DE ACCESIBILIDAD WEB -->
+
+<div id="acc-widget" class="acc-widget">
+
+    <!-- Botón flotante -->
+    <button
+        id="acc-toggle"
+        class="acc-toggle"
+        type="button"
+        aria-label="Abrir menú de accesibilidad"
+        aria-expanded="false"
+        aria-controls="acc-panel"
+        title="Accesibilidad web">
+
+        <i class="fa-solid fa-universal-access" aria-hidden="true"></i>
+
+    </button>
+
+    <!-- Panel de accesibilidad -->
+    <section
+        id="acc-panel"
+        class="acc-panel"
+        aria-labelledby="acc-title"
+        hidden>
+
+        <!-- Encabezado -->
+        <div class="acc-header">
+
+            <i class="fa-solid fa-universal-access" aria-hidden="true"></i>
+
+            <h2 id="acc-title">Accesibilidad</h2>
+
+            <button
+                id="acc-close"
+                class="acc-close"
+                type="button"
+                aria-label="Cerrar menú de accesibilidad">
+
+                <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+
+            </button>
+
+        </div>
+
+        <p class="acc-description">
+            Personaliza tu experiencia de navegación.
+        </p>
+
+        <!-- Opciones de accesibilidad -->
+        <div class="acc-grid">
+
+            <button type="button" class="acc-option" data-action="increase">
+                <span class="acc-icon">A+</span>
+                <span>Aumentar letra</span>
+            </button>
+
+            <button type="button" class="acc-option" data-action="decrease">
+                <span class="acc-icon">A−</span>
+                <span>Disminuir letra</span>
+            </button>
+
+            <button type="button" class="acc-option" data-action="contrast" aria-pressed="false">
+                <span class="acc-icon">
+                    <i class="fa-solid fa-circle-half-stroke" aria-hidden="true"></i>
+                </span>
+                <span>Alto contraste</span>
+            </button>
+
+            <button type="button" class="acc-option" data-action="reading" aria-pressed="false">
+                <span class="acc-icon">
+                    <i class="fa-solid fa-book-open" aria-hidden="true"></i>
+                </span>
+                <span>Lectura fácil</span>
+            </button>
+
+            <button type="button" class="acc-option" data-action="reader" aria-pressed="false">
+                <span class="acc-icon">
+                    <i class="fa-solid fa-ear-listen" aria-hidden="true"></i>
+                </span>
+                <span>Lector de texto</span>
+            </button>
+
+            <button type="button" class="acc-option" data-action="color" aria-pressed="false">
+                <span class="acc-icon">
+                    <i class="fa-solid fa-eye" aria-hidden="true"></i>
+                </span>
+                <span>Filtros de color</span>
+            </button>
+
+            <button type="button" class="acc-option" data-action="links" aria-pressed="false">
+                <span class="acc-icon">
+                    <i class="fa-solid fa-link" aria-hidden="true"></i>
+                </span>
+                <span>Resaltar enlaces</span>
+            </button>
+
+            <button type="button" class="acc-option" data-action="cursor" aria-pressed="false">
+                <span class="acc-icon">
+                    <i class="fa-solid fa-arrow-pointer" aria-hidden="true"></i>
+                </span>
+                <span>Cursor grande</span>
+            </button>
+
+        </div>
+
+        <!-- Restablecer preferencias -->
+        <button id="acc-reset" class="acc-reset" type="button">
+
+            <i class="fa-solid fa-rotate-left" aria-hidden="true"></i>
+
+            Restablecer configuración
+
+        </button>
+
+        <!-- Mensajes accesibles -->
+        <div
+            id="acc-status"
+            class="acc-status"
+            role="status"
+            aria-live="polite">
+        </div>
+
+        <div class="acc-footer">
+            Autoescuela SUROESTE
+            <small>Accesibilidad e inclusión digital</small>
+        </div>
+
+    </section>
+
+</div>
