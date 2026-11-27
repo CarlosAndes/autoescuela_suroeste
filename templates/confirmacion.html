@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Estado de solicitud | Autoescuela SUROESTE</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f1f7f3;color:#183529;font:16px/1.6 Arial,sans-serif}
+header{background:#083b27;color:white;padding:18px;text-align:center;font-weight:bold}
+main{width:min(620px,calc(100% - 32px));margin:40px auto 100px;background:white;border:1px solid #dce7df;border-radius:20px;padding:clamp(20px,5vw,40px);text-align:center}
+h1{font-size:clamp(24px,5vw,36px);line-height:1.2;color:#17683b;overflow-wrap:anywhere}
+.estado{font-size:18px;font-weight:bold}.acciones{display:flex;flex-wrap:wrap;gap:12px;justify-content:center;margin-top:24px}
+.acciones a{display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:12px 18px;background:#17683b;color:white;border-radius:8px;text-decoration:none;font-weight:bold}
+.acciones a:focus-visible{outline:3px solid #083b27;outline-offset:4px}
+</style>
+</head>
+<body>
+<header>Autoescuela SUROESTE</header>
+<main aria-labelledby="titulo">
+{% if estado == 'ok' %}
+<p class="estado">Solicitud registrada · Pago pendiente de verificación</p>
+<h1 id="titulo">¡Solicitud recibida correctamente!</h1>
+{% elif estado == 'incierto' %}
+<p class="estado">Estado pendiente de comprobar</p>
+<h1 id="titulo">No pudimos confirmar el registro</h1>
+{% else %}
+<h1 id="titulo">Revisa tu solicitud</h1>
+{% endif %}
+<p>{{ mensaje }}</p>
+<div class="acciones">
+<a href="{{ url_for('inicio') }}">Volver al inicio</a>
+<a href="https://wa.me/573113416655" target="_blank" rel="noopener noreferrer">Consultar por WhatsApp</a>
+</div>
+</main>
+</body>
+</html>

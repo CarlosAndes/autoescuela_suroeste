@@ -1,12 +1,17 @@
 from flask import Flask, render_template, request, session, redirect, url_for
 import re
+from datetime import date
+import calendar
+import os
+import secrets
+import hmac
 import sqlite3
 import requests
 
 GOOGLE_SCRIPT_URL="https://script.google.com/macros/s/AKfycbyNmE0s-1A4kTGyC428Y-540CtUY07bbH6Y2RzK5B7Zox8YPRqwgOVBWHpsKfovTsPg/exec"
 
 app = Flask(__name__)
-app.secret_key = "autoescuela_suroeste_2026"
+app.secret_key = os.environ.get("FLASK_SECRET_KEY") or secrets.token_hex(32)
 # BASE DE DATOS
 
 def crear_bd():
@@ -94,7 +99,7 @@ def formato_precio(valor):
 
 @app.route("/")
 def inicio():
-    return render_template("index.html")
+    return render_template("index.html", precio_a2_b1=formato_precio(obtener_precio("A2+B1")), precio_a2_c1=formato_precio(obtener_precio("A2+C1")))
 
 
 # MOTO A2
@@ -318,302 +323,62 @@ def promo2():
 methods=["GET","POST"]
 )
 def separar_cupo():
-
-    curso=request.args.get("curso")
-
-    if request.method=="POST":
-
-        nombre=request.form["nombre"]
-        tipo=request.form["tipo_documento"]
-        doc=request.form["documento"]
-        cel=request.form["celular"]
-        correo=request.form["correo"]
-        fecha=request.form["fecha_nacimiento"]
-        leer=request.form["sabe_leer"]
-        pago=request.form["tipo_pago"]
-        comprobante = request.files.get(
-    "comprobante"
-)
-
-        c1=request.form.get(
-            "tiene_c1",
-            "No aplica"
-        )
-
-        respuesta=requests.post(
-
-            GOOGLE_SCRIPT_URL,
-
-            json={
-
-                "curso":curso,
-                "nombre":nombre,
-                "tipo_documento":tipo,
-                "documento":doc,
-                "celular":cel,
-                "correo":correo,
-                "fecha_nacimiento":fecha,
-                "tiene_c1":c1,
-                "sabe_leer":leer,
-                "tipo_pago":pago,
-                "comprobante":"Pendiente"
-
-            }
-
-        )
-
-        print("STATUS:",respuesta.status_code)
-        print("RESPUESTA:",respuesta.text)
-
-        return """
-
-<!DOCTYPE html>
-
-<html lang="es">
-
-<head>
-
-<meta charset="UTF-8">
-
-<meta name="viewport"
-content="width=device-width, initial-scale=1.0">
-
-<title>
-Inscripción realizada
-</title>
-
-<style>
-
-*{
-margin:0;
-padding:0;
-box-sizing:border-box;
-font-family:Arial,sans-serif;
-}
-
-body{
-
-background:
-linear-gradient(
-135deg,
-#f0fff4,
-#eef4ff
-);
-
-min-height:100vh;
-
-display:flex;
-
-justify-content:center;
-
-align-items:center;
-
-padding:25px;
-
-}
-
-.card{
-
-background:white;
-
-max-width:850px;
-
-width:100%;
-
-padding:60px;
-
-border-radius:35px;
-
-text-align:center;
-
-box-shadow:
-0 20px 60px rgba(0,0,0,.1);
-
-}
-
-.check{
-
-font-size:90px;
-
-width:130px;
-
-height:130px;
-
-border-radius:100%;
-
-background:#ebfff1;
-
-display:flex;
-
-justify-content:center;
-
-align-items:center;
-
-margin:auto;
-
-}
-
-h1{
-
-font-size:50px;
-
-color:#11a847;
-
-margin-top:25px;
-
-}
-
-p{
-
-margin-top:20px;
-
-font-size:22px;
-
-line-height:1.8;
-
-color:#666;
-
-}
-
-.info{
-
-margin-top:35px;
-
-background:#f7fff8;
-
-padding:30px;
-
-border-radius:20px;
-
-font-size:20px;
-
-line-height:1.8;
-
-}
-
-.btn{
-
-display:inline-block;
-
-margin-top:35px;
-
-background:#25D366;
-
-color:white;
-
-padding:18px 35px;
-
-text-decoration:none;
-
-border-radius:15px;
-
-font-size:22px;
-
-font-weight:bold;
-
-transition:.3s;
-
-}
-
-.btn:hover{
-
-transform:scale(1.05);
-
-}
-
-.footer{
-
-margin-top:30px;
-
-color:#777;
-
-}
-
-</style>
-
-</head>
-
-<body>
-
-<div class="card">
-
-<div class="check">
-
-✅
-
-</div>
-
-<h1>
-
-¡Inscripción realizada!
-
-</h1>
-
-<p>
-
-Tu inscripción fue registrada correctamente.
-
-En Autoescuela SUROESTE estamos felices de acompañarte en este nuevo paso 🚗🏍️
-
-</p>
-
-<div class="info">
-
-🎉 Hemos recibido tus datos correctamente.
-
-Muy pronto nos comunicaremos contigo para continuar el proceso.
-
-</div>
-
-<a
-class="btn"
-href="https://wa.me/573113416655">
-
-💬 Hablar por WhatsApp
-
-</a>
-
-<div class="footer">
-
-Gracias por confiar en Autoescuela SUROESTE ❤️
-
-</div>
-
-</div>
-
-</body>
-
-</html>
-
-        """
-
-    precio = ""
-
-    curso_texto = str(curso)
-
-    if "A2 + B1" in curso_texto:
-        precio = obtener_precio("A2+B1")
-
-    elif "A2 + C1" in curso_texto:
-        precio = obtener_precio("A2+C1")
-
-    elif "A2" in curso_texto:
-        precio = obtener_precio("A2")
-
-    elif "B1" in curso_texto:
-        precio = obtener_precio("B1")
-
-    elif "C1" in curso_texto:
-        precio = obtener_precio("C1")
-
-    elif "C2" in curso_texto:
-        precio = obtener_precio("C2")
-
-    return render_template(
-        "separar_cupo.html",
-        curso=curso,
-        precio=precio
-    )
+    curso_original = (request.args.get("curso") or "").strip()
+    curso = re.sub(r"\s+", "", curso_original.upper())
+    curso = re.sub(r"^[^A-Z0-9]*CATEGORÍA", "", curso)
+    curso = re.sub(r"^[^A-Z0-9]+", "", curso)
+    if curso not in {"A2", "B1", "C1", "C2", "A2+B1", "A2+C1"}:
+        return render_template("confirmacion.html", estado="error", mensaje="Selecciona un curso válido desde la página de inicio."), 400
+    precio = obtener_precio(curso)
+    curso_visible = curso.replace("+", " + ")
+    if request.method == "GET":
+        return render_template("separar_cupo.html", curso=curso_visible, precio=precio)
+
+    campos = ("nombre", "tipo_documento", "documento", "celular", "correo", "fecha_nacimiento", "sabe_leer", "tipo_pago")
+    datos = {campo: request.form.get(campo, "").strip() for campo in campos}
+    def error(mensaje):
+        return render_template("confirmacion.html", estado="error", mensaje=mensaje), 400
+    if any(not valor or len(valor) > 250 for valor in datos.values()):
+        return error("Completa todos los campos obligatorios con datos válidos.")
+    if datos["tipo_documento"] not in {"Cédula ciudadanía", "Tarjeta identidad", "Cédula extranjería", "Pasaporte", "PPT"}:
+        return error("Selecciona un tipo de documento válido.")
+    if not re.fullmatch(r"[A-Za-z0-9-]{3,30}", datos["documento"]):
+        return error("Revisa el número de documento.")
+    if not re.fullmatch(r"\+?[0-9]{7,15}", datos["celular"]):
+        return error("Revisa el número de celular.")
+    if not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", datos["correo"]):
+        return error("Revisa el correo electrónico.")
+    try:
+        nacimiento = date.fromisoformat(datos["fecha_nacimiento"])
+        hoy = date.today()
+        mes = hoy.month - 1 or 12
+        anio = hoy.year - 16 - (hoy.month == 1)
+        limite = date(anio, mes, min(hoy.day, calendar.monthrange(anio, mes)[1]))
+        if nacimiento > limite:
+            return error("No cumples la edad mínima configurada para este formulario.")
+    except ValueError:
+        return error("La fecha de nacimiento no es válida.")
+    if datos["sabe_leer"] != "Sí":
+        return error("Consulta con la autoescuela los requisitos para iniciar el curso.")
+    pagos = {"Separar cupo mínimo ($200.000)", f"Pagar curso completo (${formato_precio(precio)})"}
+    if datos["tipo_pago"] not in pagos:
+        return error("Selecciona una opción de pago válida. Si el precio cambió, vuelve a iniciar la solicitud.")
+    c1 = request.form.get("tiene_c1", "No aplica") if curso == "C2" else "No aplica"
+    if curso == "C2" and c1 not in {"Sí", "No"}:
+        return error("Indica si actualmente tienes licencia C1.")
+    datos.update(curso=curso_visible, tiene_c1=c1, comprobante="Pendiente")
+    # Evitar que valores introducidos por el usuario se interpreten como fórmulas en Sheets.
+    datos = {k: ("'" + v if v.startswith(("=", "+", "-", "@")) else v) for k, v in datos.items()}
+    try:
+        respuesta = requests.post(GOOGLE_SCRIPT_URL, json=datos, timeout=(5, 20))
+        respuesta.raise_for_status()
+        resultado = respuesta.json()
+    except (requests.RequestException, ValueError):
+        return render_template("confirmacion.html", estado="incierto", mensaje="No pudimos confirmar el registro. Consulta con la autoescuela antes de volver a enviar la solicitud."), 502
+    # Contrato explícito: Apps Script debe devolver JSON con success:true solo después de guardar.
+    if not isinstance(resultado, dict) or resultado.get("success") is not True:
+        return render_template("confirmacion.html", estado="incierto", mensaje="No recibimos una confirmación verificable del registro. Consulta con la autoescuela antes de volver a enviarlo."), 502
+    return render_template("confirmacion.html", estado="ok", mensaje="Recibimos tu solicitud. La reserva queda pendiente de la verificación del pago por parte de la autoescuela.")
 
 # PANEL ADMIN
 @app.route(
@@ -630,7 +395,8 @@ def admin_login():
         if (
             usuario == "admin"
             and
-            clave == "Suroeste2026"
+            bool(os.environ.get("ADMIN_PASSWORD"))
+            and hmac.compare_digest(clave.encode("utf-8"), os.environ["ADMIN_PASSWORD"].encode("utf-8"))
         ):
 
             session["admin"] = True
@@ -717,7 +483,7 @@ def admin():
     try:
 
         respuesta = requests.get(
-            GOOGLE_SCRIPT_URL
+            GOOGLE_SCRIPT_URL, timeout=(5, 15)
         )
 
         dashboard = respuesta.json()
@@ -770,7 +536,7 @@ def integrar_accesibilidad_global(respuesta):
     # No modificar archivos estáticos, redirecciones ni respuestas no HTML.
     if (respuesta.mimetype != "text/html" or respuesta.is_streamed
             or respuesta.direct_passthrough or request.method == "HEAD"
-            or not 200 <= respuesta.status_code < 300
+            or not (200 <= respuesta.status_code < 300 or 400 <= respuesta.status_code < 600)
             or respuesta.headers.get("Content-Encoding")):
         return respuesta
 
@@ -806,5 +572,5 @@ def integrar_accesibilidad_global(respuesta):
 
 if __name__=="__main__":
     app.run(
-        debug=True
+        debug=False
     )
