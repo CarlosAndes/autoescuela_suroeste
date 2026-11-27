@@ -751,3 +751,89 @@ body.acc-cursor * {
         transition: none !important;
     }
 }
+
+
+/* ==================================================
+   ACCESIBILIDAD GLOBAL - AYUDA POR VOZ Y TECLADO
+================================================== */
+#acc-widget .acc-keyboard-panel {
+    overflow-wrap: anywhere;
+    text-align: left;
+}
+#acc-widget .acc-keyboard-panel p {
+    margin: 0 0 12px;
+    color: #d6e5ed;
+    font-size: 13px;
+    line-height: 1.6;
+}
+#acc-widget .acc-keyboard-panel h4 {
+    color: #ffffff;
+    font-size: 14px;
+    margin: 16px 0 10px;
+}
+#acc-widget .acc-shortcuts {
+    list-style: none;
+    padding: 0;
+    margin: 0 0 14px;
+}
+#acc-widget .acc-shortcuts li {
+    padding: 9px 0;
+    border-bottom: 1px solid #497084;
+    color: #ffffff;
+    font-size: 13px;
+    line-height: 1.6;
+}
+#acc-widget kbd {
+    display: inline-block;
+    padding: 2px 5px;
+    border: 1px solid #7295a6;
+    border-radius: 5px;
+    background: #ffffff;
+    color: #07354b;
+    font: 700 12px/1.5 Arial, sans-serif;
+    white-space: normal;
+}
+#acc-widget #acc-help-repeat[aria-pressed="true"] {
+    background: #b5ef72;
+    color: #173308;
+}
+/* Mantener el mensaje accesible incluso con el panel cerrado. */
+#acc-widget > .acc-status {
+    position: absolute;
+    left: 0;
+    bottom: 68px;
+    width: min(280px, calc(100vw - 40px));
+    margin: 0;
+    pointer-events: none;
+}
+#acc-widget > .acc-status:not(:empty) {
+    padding: 10px 12px;
+    background: #07354b;
+    color: #ffffff;
+    border: 1px solid #7295a6;
+    border-radius: 10px;
+    box-shadow: 0 4px 14px #0003;
+}
+#acc-widget:has(.acc-panel:not([hidden])) > .acc-status {
+    bottom: 0;
+    left: 68px;
+    width: min(240px, calc(100vw - 104px));
+}
+#acc-widget button:focus-visible,
+#acc-widget input:focus-visible,
+#acc-widget a:focus-visible {
+    outline: 3px solid #ffda44 !important;
+    outline-offset: 3px;
+}
+#acc-widget .acc-close,
+#acc-widget .acc-color-close {
+    min-width: 44px;
+    min-height: 44px;
+}
+@media (max-width: 600px) {
+    #acc-widget > .acc-status { bottom: 60px; }
+    #acc-widget:has(.acc-panel:not([hidden])) > .acc-status { left: 60px; }
+}
+@media (prefers-reduced-motion: reduce) {
+    #acc-widget *, #acc-widget { animation: none !important; transition: none !important; }
+}

@@ -23,6 +23,13 @@ document.addEventListener("DOMContentLoaded", () => {
     const colorClose = document.getElementById("acc-color-close");
     const colorReset = document.getElementById("acc-color-reset");
     const colorInputs = widget.querySelectorAll('input[name="acc-color-mode"]');
+    const keyboardPanel = document.getElementById("acc-keyboard-panel");
+    const keyboardToggle = document.getElementById("acc-keyboard-toggle");
+    const keyboardClose = document.getElementById("acc-keyboard-close");
+    const helpVoice = document.getElementById("acc-help-voice");
+    const helpRepeat = document.getElementById("acc-help-repeat");
+    let speechKind = null;
+    let speechVersion = 0;
     const colorModes = {
         normal: "Colores originales",
         protanopia: "Protanopia",
@@ -153,12 +160,34 @@ document.addEventListener("DOMContentLoaded", () => {
         if (restoreFocus) colorToggle.focus();
     }
 
+    function closeKeyboardPanel(restoreFocus = true) {
+        if (!keyboardPanel || !keyboardToggle) return;
+        keyboardPanel.hidden = true;
+        keyboardToggle.setAttribute("aria-expanded", "false");
+        if (restoreFocus) keyboardToggle.focus();
+    }
+
+    function toggleKeyboardPanel() {
+        if (!keyboardPanel || !keyboardToggle) return;
+        if (!keyboardPanel.hidden) { closeKeyboardPanel(); return; }
+        closeColorPanel(false);
+        keyboardPanel.hidden = false;
+        keyboardToggle.setAttribute("aria-expanded", "true");
+        if (keyboardClose) keyboardClose.focus();
+    }
+
+    keyboardToggle?.addEventListener("click", toggleKeyboardPanel);
+    keyboardClose?.addEventListener("click", () => closeKeyboardPanel());
+    helpVoice?.addEventListener("click", startHelp);
+    helpRepeat?.addEventListener("click", startHelp);
+
     function toggleColorPanel() {
         if (!colorPanel || !colorToggle) return;
         if (!colorPanel.hidden) {
             closeColorPanel();
             return;
         }
+        closeKeyboardPanel(false);
         colorPanel.hidden = false;
         colorToggle.setAttribute("aria-expanded", "true");
         const selected = [...colorInputs].find(input => input.checked);
@@ -182,6 +211,7 @@ document.addEventListener("DOMContentLoaded", () => {
     function closePanel(restoreFocus = true) {
 
         closeColorPanel(false);
+        closeKeyboardPanel(false);
 
         panel.hidden = true;
 
@@ -212,10 +242,23 @@ document.addEventListener("DOMContentLoaded", () => {
 
     document.addEventListener("keydown", event => {
 
+        if (event.defaultPrevented || event.isComposing || event.repeat) return;
+        if (event.altKey && event.shiftKey && !event.ctrlKey && !event.metaKey && !event.getModifierState("AltGraph")) {
+            const key = event.code;
+            if (["KeyA", "KeyL", "KeyH"].includes(key)) {
+                event.preventDefault();
+                if (key === "KeyA") { if (panel.hidden) openPanel(); else closePanel(); }
+                if (key === "KeyL") startReading();
+                if (key === "KeyH") startHelp();
+                return;
+            }
+        }
         if (event.key === "Escape" && !panel.hidden) {
 
             event.preventDefault();
-            if (colorPanel && !colorPanel.hidden) {
+            if (keyboardPanel && !keyboardPanel.hidden) {
+                closeKeyboardPanel();
+            } else if (colorPanel && !colorPanel.hidden) {
                 closeColorPanel();
             } else {
                 closePanel();
@@ -364,6 +407,11 @@ document.addEventListener("DOMContentLoaded", () => {
     ================================================== */
 
     function updateButtons() {
+        [helpVoice, helpRepeat].forEach(button => {
+            if (!button) return;
+            button.setAttribute("aria-pressed", String(speechKind === "help"));
+            button.classList.toggle("active", speechKind === "help");
+        });
 
         buttons.forEach(button => {
 
@@ -387,7 +435,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
             if (action === "reader") {
 
-                active = readingActive;
+                active = speechKind === "reader";
 
             } else if (action === "color") {
 
@@ -415,123 +463,84 @@ document.addEventListener("DOMContentLoaded", () => {
     ================================================== */
 
     function stopReading() {
-
+        speechVersion++;
         readingActive = false;
-
-        if ("speechSynthesis" in window) {
-            window.speechSynthesis.cancel();
-        }
-
+        speechKind = null;
+        if ("speechSynthesis" in window) window.speechSynthesis.cancel();
         updateButtons();
+    }
 
+    function speakText(text, kind) {
+        if (!("speechSynthesis" in window) || !("SpeechSynthesisUtterance" in window)) {
+            showMessage("Tu navegador no admite lectura por voz. Usa el lector de pantalla de tu dispositivo.");
+            return;
+        }
+        if (speechKind === kind) { stopReading(); showMessage("Lectura detenida."); return; }
+        text = text.replace(/\s+/g, " ").trim();
+        if (!text) { showMessage("No hay texto disponible para leer."); return; }
+        stopReading();
+        const version = speechVersion;
+        speechKind = kind;
+        readingActive = true;
+        updateButtons();
+        // Fragmentos cortos para evitar interrupciones en textos extensos.
+        const words = text.split(" ");
+        const chunks = [];
+        let chunk = "";
+        for (const word of words) {
+            if (chunk && chunk.length + word.length > 220) { chunks.push(chunk); chunk = ""; }
+            chunk += (chunk ? " " : "") + word;
+        }
+        if (chunk) chunks.push(chunk);
+        const voices = window.speechSynthesis.getVoices();
+        const voice = voices.find(v => v.lang.toLowerCase() === "es-co") || voices.find(v => v.lang.toLowerCase().startsWith("es"));
+        let index = 0;
+        function next() {
+            if (version !== speechVersion) return;
+            if (index >= chunks.length) { stopReading(); showMessage("Lectura finalizada."); return; }
+            const speech = new SpeechSynthesisUtterance(chunks[index++]);
+            speech.lang = "es-CO";
+            speech.rate = 0.9;
+            if (voice) speech.voice = voice;
+            speech.onend = next;
+            speech.onerror = event => {
+                if (version !== speechVersion) return;
+                stopReading();
+                showMessage("Lectura interrumpida. Puedes volver a activarla.");
+            };
+            try { window.speechSynthesis.speak(speech); }
+            catch (error) { stopReading(); showMessage("No se pudo iniciar la lectura."); }
+        }
+        showMessage(kind === "help" ? "Ayuda por voz activada." : "Narrador web activado.");
+        next();
     }
 
     function startReading() {
-
-        if (!("speechSynthesis" in window)) {
-
-            showMessage(
-                "Tu navegador no admite la lectura por voz."
-            );
-
-            return;
-
+        // No leer valores de formularios ni contraseñas.
+        const content = document.querySelector("main") || document.body;
+        const selection = window.getSelection();
+        let text = "";
+        if (selection && selection.rangeCount && !selection.isCollapsed) {
+            const fragment = selection.getRangeAt(0).cloneContents();
+            if (!fragment.querySelector("input, textarea, select, [contenteditable]")) text = selection.toString();
         }
-
-        if (readingActive) {
-
-            stopReading();
-            showMessage("Lectura detenida.");
-
-            return;
-
-        }
-
-        const selectedText = window.getSelection()
-            .toString()
-            .trim();
-
-        const content = document.querySelector("main") ||
-                        document.body;
-
-        let text = selectedText;
-
         if (!text) {
-
             const copy = content.cloneNode(true);
-
-            copy.querySelectorAll(
-                "#acc-widget, script, style, [hidden], input, textarea"
-            ).forEach(element => element.remove());
-
-            text = copy.textContent.trim();
-
+            copy.querySelectorAll("#acc-widget, script, style, [hidden], [aria-hidden=true], input, textarea, select, [contenteditable]").forEach(el => el.remove());
+            text = copy.textContent;
         }
+        speakText(text, "reader");
+    }
 
-        text = text.replace(/\s+/g, " ").trim();
-
-        if (!text) {
-
-            showMessage("No hay texto disponible para leer.");
-
-            return;
-
-        }
-
-        window.speechSynthesis.cancel();
-
-        const speech = new SpeechSynthesisUtterance(text);
-
-        speech.lang = "es-CO";
-        speech.rate = 0.9;
-        speech.pitch = 1;
-        speech.volume = 1;
-
-        const voices = window.speechSynthesis.getVoices();
-
-        const spanishVoice =
-            voices.find(voice => voice.lang === "es-CO") ||
-            voices.find(voice => voice.lang.startsWith("es"));
-
-        if (spanishVoice) {
-
-            speech.voice = spanishVoice;
-
-        }
-
-        speech.onend = () => {
-
-            readingActive = false;
-            updateButtons();
-
-            showMessage("Lectura finalizada.");
-
-        };
-
-        speech.onerror = event => {
-
-            readingActive = false;
-            updateButtons();
-
-            if (
-                event.error !== "canceled" &&
-                event.error !== "interrupted"
-            ) {
-
-                showMessage("No se pudo realizar la lectura.");
-
-            }
-
-        };
-
-        readingActive = true;
-
-        updateButtons();
-
-        window.speechSynthesis.speak(speech);
-
-        showMessage("Lectura por voz activada.");
-
+    function startHelp() {
+        const platform = navigator.userAgentData?.platform || navigator.platform || "";
+        const ua = navigator.userAgent || "";
+        let system = "Consulta los ajustes de accesibilidad de tu dispositivo para activar su lector de pantalla.";
+        if (/Android/i.test(ua)) system = "En Android, abre Ajustes, Accesibilidad y TalkBack.";
+        else if (/iPhone|iPad|iPod/i.test(ua) || (/Mac/i.test(platform) && navigator.maxTouchPoints > 1)) system = "En iPhone o iPad, abre Ajustes, Accesibilidad y VoiceOver.";
+        else if (/Win/i.test(platform)) system = "En Windows, presiona Windows, Control y Enter al mismo tiempo para activar o desactivar Narrador.";
+        else if (/Mac/i.test(platform)) system = "En Mac, presiona Comando y F cinco para activar o desactivar VoiceOver.";
+        speakText("Bienvenido a Autoescuela Suroeste. Para navegar sin ratón, presiona Tabulador para avanzar y Mayúsculas más Tabulador para retroceder. Presiona Enter para activar un enlace o botón, y la barra espaciadora para activar botones o casillas. Presiona Escape para cerrar el menú. Alt, Mayúsculas y A abre o cierra accesibilidad. Alt, Mayúsculas y L inicia o detiene el narrador web. Alt, Mayúsculas y H inicia o detiene esta ayuda. Si un atajo no funciona, utiliza Tabulador para encontrar el botón. " + system + " El narrador web lee texto; para navegar por los formularios utiliza el lector de pantalla de tu dispositivo.", "help");
     }
 
     /* ==================================================
@@ -653,6 +662,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
         settings = { ...defaultSettings };
         closeColorPanel(false);
+        closeKeyboardPanel(false);
 
         applySettings();
 

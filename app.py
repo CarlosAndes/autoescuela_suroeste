@@ -1,4 +1,5 @@
 from flask import Flask, render_template, request, session, redirect, url_for
+import re
 import sqlite3
 import requests
 
@@ -758,6 +759,49 @@ def logout():
     return redirect(
         url_for("admin_login")
     )
+
+
+
+# ==================================================
+# ACCESIBILIDAD GLOBAL EN TODAS LAS RESPUESTAS HTML
+# ==================================================
+@app.after_request
+def integrar_accesibilidad_global(respuesta):
+    # No modificar archivos estáticos, redirecciones ni respuestas no HTML.
+    if (respuesta.mimetype != "text/html" or respuesta.is_streamed
+            or respuesta.direct_passthrough or request.method == "HEAD"
+            or not 200 <= respuesta.status_code < 300
+            or respuesta.headers.get("Content-Encoding")):
+        return respuesta
+
+    html = respuesta.get_data(as_text=True)
+    if not re.search(r"</head\s*>", html, re.IGNORECASE) or not re.search(r"</body\s*>", html, re.IGNORECASE):
+        return respuesta
+
+    css_url = url_for("static", filename="css/accesibilidad.css")
+    js_url = url_for("static", filename="js/accesibilidad.js")
+    estilos = []
+
+    if not re.search(r'<link\b[^>]*font-awesome[^>]*>', html, re.IGNORECASE):
+        estilos.append('<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">')
+    if not re.search(r'<link\b[^>]*css/accesibilidad\.css[^>]*>', html, re.IGNORECASE):
+        estilos.append(f'<link rel="stylesheet" href="{css_url}">')
+
+    contenido = []
+    # La página de inicio ya puede incluir el componente: no duplicarlo.
+    if not re.search(r'''\bid\s*=\s*["']acc-widget["']''', html, re.IGNORECASE):
+        contenido.append(render_template("accesibilidad.html"))
+    if not re.search(r'<script\b[^>]*js/accesibilidad\.js[^>]*>', html, re.IGNORECASE):
+        contenido.append(f'<script src="{js_url}" defer></script>')
+
+    if estilos:
+        html = re.sub(r"</head\s*>", lambda m: "\n".join(estilos) + "\n" + m.group(), html, count=1, flags=re.IGNORECASE)
+    if contenido:
+        html = re.sub(r"</body\s*>", lambda m: "\n".join(contenido) + "\n" + m.group(), html, count=1, flags=re.IGNORECASE)
+    if estilos or contenido:
+        respuesta.set_data(html)
+        respuesta.headers.pop("ETag", None)
+    return respuesta
 
 
 if __name__=="__main__":
