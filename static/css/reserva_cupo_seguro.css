@@ -36,3 +36,11 @@ body.reserva-page{margin:0;background:#f6f9f7;color:var(--ink);font-family:Inter
 .reserva-validacion:empty{display:none}
 .reserva-field [aria-invalid="true"]{border-color:#a33629}
 #nombre{text-transform:uppercase}
+
+/* Carga de comprobante: espaciado, foco y controles táctiles. */
+.reserva-field.reserva-upload{margin-top:28px;padding:20px;border:1px dashed #85978a;border-radius:12px;background:#f8fbf9;gap:12px}
+.reserva-upload input[type="file"]{min-height:56px;padding:8px;background:white;width:100%;max-width:100%;font-size:14px}
+.reserva-upload input::file-selector-button{min-height:44px;border:0;border-radius:7px;padding:8px 12px;margin-right:12px;background:#17683b;color:white;font:inherit;cursor:pointer}
+.reserva-upload small{line-height:1.6;overflow-wrap:anywhere}
+.reserva-note{margin-top:24px;padding:20px}
+@media(max-width:600px){.reserva-field.reserva-upload{padding:14px}.reserva-upload input[type="file"]{font-size:12px}.reserva-upload input::file-selector-button{padding:8px;margin-right:6px}}

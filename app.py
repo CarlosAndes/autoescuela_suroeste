@@ -16,6 +16,7 @@ app = Flask(__name__)
 app.secret_key = os.environ.get("FLASK_SECRET_KEY") or secrets.token_hex(32)
 app.config.update(SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax", SESSION_COOKIE_SECURE=os.environ.get("RENDER") == "true")
 VERSION_POLITICA_DATOS = "1.0"
+app.config["MAX_CONTENT_LENGTH"] = 4 * 1024 * 1024
 
 # PRECIOS PERSISTENTES EN POSTGRESQL
 CURSOS_PRECIOS = ("A2", "B1", "C1", "C2", "A2+B1", "A2+C1", "LICENCIA", "LICENCIA_PROMO")
@@ -375,7 +376,13 @@ def separar_cupo():
     c1 = request.form.get("tiene_c1", "No aplica") if curso == "C2" else "No aplica"
     if curso == "C2" and c1 not in {"Sí", "No"}:
         return error("Indica si actualmente tienes licencia C1.")
-    datos.update(curso=curso_visible, tiene_c1=c1, comprobante="Pendiente")
+    if len(request.files.getlist("comprobante")) > 1:
+        return error("Adjunta solamente una imagen.")
+    try:
+        imagen_comprobante = procesar_comprobante(request.files.get("comprobante"))
+    except ValueError as exc:
+        return error(str(exc))
+    datos.update(curso=curso_visible, tiene_c1=c1, comprobante="Adjunto" if imagen_comprobante is not None else "Pendiente")
     datos.update(
         autoriza_datos="si",
         version_politica=VERSION_POLITICA_DATOS,
@@ -407,6 +414,8 @@ def separar_cupo():
                 datos["comprobante"], True, datos["version_politica"],
                 datos["fecha_autorizacion"]
             )).fetchone()[0]
+            if imagen_comprobante is not None:
+                conexion.execute("INSERT INTO comprobantes_inscripcion (codigo_inscripcion, imagen) VALUES (%s, %s)", (codigo, imagen_comprobante))
         # El contexto confirma la transacción antes de enviar a Google Sheets.
     except Exception:
         app.logger.error("No se pudo confirmar el guardado de la inscripcion en PostgreSQL")
@@ -441,6 +450,66 @@ def separar_cupo():
         # No reenviar automáticamente hasta implementar idempotencia en Apps Script.
         app.logger.warning("Inscripcion conservada en PostgreSQL; copia en Sheets sin confirmar")
     return render_template("confirmacion.html", estado="ok", mensaje="Recibimos tu solicitud. La reserva queda pendiente de la verificación del pago por parte de la autoescuela.")
+
+# Comprobantes privados: validar contenido y recodificar sin metadatos.
+def procesar_comprobante(archivo):
+    if archivo is None or not archivo.filename:
+        return None
+    import io
+    import warnings
+    from PIL import Image, ImageOps, UnidentifiedImageError
+    contenido = archivo.stream.read(3 * 1024 * 1024 + 1)
+    if not contenido or len(contenido) > 3 * 1024 * 1024:
+        raise ValueError("El comprobante debe pesar máximo 3 MB.")
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", Image.DecompressionBombWarning)
+            with Image.open(io.BytesIO(contenido), formats=["JPEG", "PNG", "WEBP"]) as imagen:
+                if imagen.width * imagen.height > 12000000 or getattr(imagen, "n_frames", 1) != 1:
+                    raise ValueError("Usa una imagen fija de máximo 12 megapíxeles.")
+                imagen.verify()
+            with Image.open(io.BytesIO(contenido), formats=["JPEG", "PNG", "WEBP"]) as imagen:
+                imagen = ImageOps.exif_transpose(imagen).convert("RGBA")
+                imagen.thumbnail((2400, 2400))
+                fondo = Image.new("RGB", imagen.size, "white")
+                fondo.paste(imagen, mask=imagen.getchannel("A"))
+                salida = io.BytesIO()
+                fondo.save(salida, format="JPEG", quality=90, optimize=True)
+                resultado = salida.getvalue()
+                if len(resultado) > 2 * 1024 * 1024:
+                    raise ValueError("La imagen procesada supera 2 MB. Usa una imagen más pequeña y legible.")
+                return resultado
+    except (UnidentifiedImageError, OSError, SyntaxError, Image.DecompressionBombError, Image.DecompressionBombWarning) as exc:
+        raise ValueError("Adjunta una imagen JPG, PNG o WEBP válida.") from exc
+
+
+@app.errorhandler(413)
+def solicitud_demasiado_grande(error):
+    return render_template("confirmacion.html", estado="error", mensaje="La solicitud supera el tamaño permitido. Adjunta una imagen de máximo 3 MB."), 413
+
+
+@app.get("/admin/inscripciones/comprobante/<uuid:codigo>")
+def descargar_comprobante(codigo):
+    if not sesion_admin_valida():
+        return redirect(url_for("admin_login"))
+    import io
+    from flask import send_file
+    try:
+        with conectar_admin() as conexion:
+            fila = conexion.execute("""SELECT c.imagen FROM comprobantes_inscripcion c
+                JOIN inscripciones i ON i.codigo_inscripcion=c.codigo_inscripcion
+                WHERE c.codigo_inscripcion=%s AND i.eliminado_en IS NULL""", (codigo,)).fetchone()
+    except Exception:
+        app.logger.warning("No se pudo consultar el comprobante")
+        abort(503, description="No fue posible consultar el comprobante.")
+    if fila is None:
+        abort(404)
+    respuesta = send_file(io.BytesIO(bytes(fila[0])), mimetype="image/jpeg", as_attachment=True,
+        download_name=f"comprobante-{codigo}.jpg", max_age=0, conditional=False, etag=False)
+    respuesta.headers["Cache-Control"] = "no-store, private"
+    respuesta.headers["X-Content-Type-Options"] = "nosniff"
+    return respuesta
+
 
 # CREDENCIALES ADMINISTRATIVAS PERSISTENTES (PostgreSQL)
 def conectar_admin():
@@ -1157,7 +1226,7 @@ def logout():
 # ==================================================
 @app.after_request
 def integrar_accesibilidad_global(respuesta):
-    if request.endpoint in {"admin_login", "admin", "admin_precios", "logout", "cambiar_clave", "admin_inscripciones", "exportar_inscripciones", "verificar_inscripciones", "restaurar_inscripcion", "admin_papelera", "mover_papelera", "admin_migracion", "admin_sincronizacion", "admin_respaldos"}:
+    if request.endpoint in {"admin_login", "admin", "admin_precios", "logout", "cambiar_clave", "admin_inscripciones", "exportar_inscripciones", "verificar_inscripciones", "restaurar_inscripcion", "admin_papelera", "mover_papelera", "admin_migracion", "admin_sincronizacion", "admin_respaldos", "descargar_comprobante"}:
         respuesta.headers["Cache-Control"] = "no-store"
     # No modificar archivos estáticos, redirecciones ni respuestas no HTML.
     if (respuesta.mimetype != "text/html" or respuesta.is_streamed
