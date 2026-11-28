@@ -1,6 +1,6 @@
 from flask import Flask, render_template, request, session, redirect, url_for, abort, g
 import re
-from datetime import date
+from datetime import date, datetime, timezone
 import calendar
 import os
 import secrets
@@ -15,6 +15,8 @@ GOOGLE_SCRIPT_URL="https://script.google.com/macros/s/AKfycbyNmE0s-1A4kTGyC428Y-
 app = Flask(__name__)
 app.secret_key = os.environ.get("FLASK_SECRET_KEY") or secrets.token_hex(32)
 app.config.update(SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax", SESSION_COOKIE_SECURE=os.environ.get("RENDER") == "true")
+VERSION_POLITICA_DATOS = "1.0"
+
 # PRECIOS PERSISTENTES EN POSTGRESQL
 CURSOS_PRECIOS = ("A2", "B1", "C1", "C2", "A2+B1", "A2+C1", "LICENCIA", "LICENCIA_PROMO")
 
@@ -324,12 +326,16 @@ def separar_cupo():
     precio = obtener_precio(curso)
     curso_visible = curso.replace("+", " + ")
     if request.method == "GET":
-        return render_template("separar_cupo.html", curso=curso_visible, precio=precio)
+        return render_template("separar_cupo.html", curso=curso_visible, precio=precio, version_politica=VERSION_POLITICA_DATOS)
 
     campos = ("nombre", "tipo_documento", "documento", "celular", "correo", "fecha_nacimiento", "sabe_leer", "tipo_pago")
     datos = {campo: request.form.get(campo, "").strip() for campo in campos}
     def error(mensaje):
         return render_template("confirmacion.html", estado="error", mensaje=mensaje), 400
+    if request.form.getlist("autoriza_datos") != ["si"]:
+        return error("Debes autorizar expresamente el tratamiento de datos personales antes de continuar.")
+    if request.form.getlist("version_politica") != [VERSION_POLITICA_DATOS]:
+        return error("La autorización está desactualizada. Vuelve a abrir el formulario y consulta la política vigente.")
     if any(not valor or len(valor) > 250 for valor in datos.values()):
         return error("Completa todos los campos obligatorios con datos válidos.")
     if datos["tipo_documento"] not in {"Cédula ciudadanía", "Tarjeta identidad", "Cédula extranjería", "Pasaporte", "PPT"}:
@@ -350,6 +356,11 @@ def separar_cupo():
             return error("No cumples la edad mínima configurada para este formulario.")
     except ValueError:
         return error("La fecha de nacimiento no es válida.")
+    # Hasta disponer de un procedimiento de autorización del representante,
+    # no registrar solicitudes en línea de aspirantes menores de edad.
+    edad = hoy.year - nacimiento.year - ((hoy.month, hoy.day) < (nacimiento.month, nacimiento.day))
+    if edad < 18:
+        return error("Si eres menor de edad, contacta a la autoescuela junto con tu representante legal para gestionar la autorización antes de registrar tus datos.")
     if datos["sabe_leer"] != "Sí":
         return error("Consulta con la autoescuela los requisitos para iniciar el curso.")
     pagos = {"Separar cupo mínimo ($200.000)", f"Pagar curso completo (${formato_precio(precio)})"}
@@ -359,6 +370,11 @@ def separar_cupo():
     if curso == "C2" and c1 not in {"Sí", "No"}:
         return error("Indica si actualmente tienes licencia C1.")
     datos.update(curso=curso_visible, tiene_c1=c1, comprobante="Pendiente")
+    datos.update(
+        autoriza_datos="si",
+        version_politica=VERSION_POLITICA_DATOS,
+        fecha_autorizacion=datetime.now(timezone.utc).isoformat(timespec="seconds"),
+    )
     # Evitar que valores introducidos por el usuario se interpreten como fórmulas en Sheets.
     datos = {k: ("'" + v if v.startswith(("=", "+", "-", "@")) else v) for k, v in datos.items()}
     try:
@@ -368,7 +384,7 @@ def separar_cupo():
     except (requests.RequestException, ValueError):
         return render_template("confirmacion.html", estado="incierto", mensaje="No pudimos confirmar el registro. Consulta con la autoescuela antes de volver a enviar la solicitud."), 502
     # Contrato explícito: Apps Script debe devolver JSON con success:true solo después de guardar.
-    if not isinstance(resultado, dict) or resultado.get("success") is not True:
+    if not isinstance(resultado, dict) or resultado.get("success") is not True or resultado.get("autorizacion_registrada") is not True:
         return render_template("confirmacion.html", estado="incierto", mensaje="No recibimos una confirmación verificable del registro. Consulta con la autoescuela antes de volver a enviarlo."), 502
     return render_template("confirmacion.html", estado="ok", mensaje="Recibimos tu solicitud. La reserva queda pendiente de la verificación del pago por parte de la autoescuela.")
 
