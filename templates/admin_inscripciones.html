@@ -43,6 +43,8 @@
         Inscripciones guardadas
       </a>
 
+      <a href="{{ url_for('admin_papelera') }}"><i class="fa-solid fa-trash" aria-hidden="true"></i> Papelera</a>
+
       <a href="#verificacion">
         <i class="fa-solid fa-arrows-rotate" aria-hidden="true"></i>
         Verificar sincronización
@@ -81,6 +83,9 @@
       </div>
     </header>
 
+    {% for categoria, mensaje in get_flashed_messages(with_categories=true, category_filter=["papelera_ok", "papelera_error"]) %}
+    <p class="{{ 'ad-alert' if categoria == 'papelera_error' else 'ad-notice' }}" role="status">{{ mensaje }}</p>
+    {% endfor %}
     <!-- INDICADORES -->
     <div class="ad-stats">
 
@@ -296,6 +301,7 @@
             </dl>
 
           </details>
+          <div class="ad-actions"><a class="ad-button ins-danger" href="{{ url_for('mover_papelera', codigo=f.codigo_inscripcion) }}">Enviar a papelera</a></div>
 
         </article>
 
