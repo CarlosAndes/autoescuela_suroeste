@@ -1,6 +1,6 @@
 from flask import Flask, render_template, request, session, redirect, url_for, abort, g, flash
 import re
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timezone, timedelta
 import calendar
 import os
 import secrets
@@ -330,8 +330,10 @@ def separar_cupo():
         return render_template("confirmacion.html", estado="error", mensaje="Selecciona un curso válido desde la página de inicio."), 400
     precio = obtener_precio(curso)
     curso_visible = curso.replace("+", " + ")
+    edad_minima = 18 if curso in {"C1", "C2", "A2+C1"} else 16
+    hoy = datetime.now(timezone(timedelta(hours=-5))).date()
     if request.method == "GET":
-        return render_template("separar_cupo.html", curso=curso_visible, precio=precio, version_politica=VERSION_POLITICA_DATOS)
+        return render_template("separar_cupo.html", curso=curso_visible, precio=precio, version_politica=VERSION_POLITICA_DATOS, edad_minima=edad_minima, hoy_colombia=hoy.isoformat())
 
     campos = ("nombre", "tipo_documento", "documento", "celular", "correo", "fecha_nacimiento", "sabe_leer", "tipo_pago")
     datos = {campo: request.form.get(campo, "").strip() for campo in campos}
@@ -343,6 +345,9 @@ def separar_cupo():
         return error("La autorización está desactualizada. Vuelve a abrir el formulario y consulta la política vigente.")
     if any(not valor or len(valor) > 250 for valor in datos.values()):
         return error("Completa todos los campos obligatorios con datos válidos.")
+    datos["nombre"] = " ".join(datos["nombre"].split()).upper()
+    if len(datos["nombre"]) > 250 or len(datos["nombre"].split()) < 2 or not all(any(c.isalpha() for c in parte) for parte in datos["nombre"].split()) or any(c.isdigit() for c in datos["nombre"]):
+        return error("Escribe tus nombres y apellidos completos, sin números.")
     if datos["tipo_documento"] not in {"Cédula ciudadanía", "Tarjeta identidad", "Cédula extranjería", "Pasaporte", "PPT"}:
         return error("Selecciona un tipo de documento válido.")
     if not re.fullmatch(r"[A-Za-z0-9-]{3,30}", datos["documento"]):
@@ -353,21 +358,17 @@ def separar_cupo():
         return error("Revisa el correo electrónico.")
     try:
         nacimiento = date.fromisoformat(datos["fecha_nacimiento"])
-        hoy = date.today()
-        mes = hoy.month - 1 or 12
-        anio = hoy.year - 16 - (hoy.month == 1)
-        limite = date(anio, mes, min(hoy.day, calendar.monthrange(anio, mes)[1]))
-        if nacimiento > limite:
-            return error("No cumples la edad mínima configurada para este formulario.")
+        if nacimiento.isoformat() != datos["fecha_nacimiento"] or nacimiento > hoy:
+            raise ValueError("Fecha inválida")
     except ValueError:
         return error("La fecha de nacimiento no es válida.")
-    # Hasta disponer de un procedimiento de autorización del representante,
-    # no registrar solicitudes en línea de aspirantes menores de edad.
     edad = hoy.year - nacimiento.year - ((hoy.month, hoy.day) < (nacimiento.month, nacimiento.day))
+    if edad < edad_minima:
+        return error(f"Debes tener al menos {edad_minima} años cumplidos para esta categoría.")
     if edad < 18:
-        return error("Si eres menor de edad, contacta a la autoescuela junto con tu representante legal para gestionar la autorización antes de registrar tus datos.")
+        return error("Cumples la edad mínima de la categoría. Contacta a la autoescuela junto con tu representante legal antes de registrar tus datos o realizar un pago.")
     if datos["sabe_leer"] != "Sí":
-        return error("Consulta con la autoescuela los requisitos para iniciar el curso.")
+        return error("Para continuar debes saber leer y escribir. Contacta a la autoescuela para recibir orientación.")
     pagos = {"Separar cupo mínimo ($200.000)", f"Pagar curso completo (${formato_precio(precio)})"}
     if datos["tipo_pago"] not in pagos:
         return error("Selecciona una opción de pago válida. Si el precio cambió, vuelve a iniciar la solicitud.")

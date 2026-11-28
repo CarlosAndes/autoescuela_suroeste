@@ -30,3 +30,9 @@ body.reserva-page{margin:0;background:#f6f9f7;color:var(--ink);font-family:Inter
 .reserva-header a:focus-visible{outline-color:#ffda44!important}
 @media(max-width:360px){.reserva-bank-grid{grid-template-columns:1fr}.reserva-step-line{min-width:8px}.reserva-panel-heading{align-items:flex-start}.reserva-icon{width:40px;height:40px}}
 @media(prefers-reduced-motion:reduce){.reserva-page,.reserva-scroll-area{scroll-behavior:auto!important}}
+
+/* Mensajes de validación accesibles */
+.reserva-field .reserva-validacion{color:#842b22;font-weight:600;line-height:1.5}
+.reserva-validacion:empty{display:none}
+.reserva-field [aria-invalid="true"]{border-color:#a33629}
+#nombre{text-transform:uppercase}
