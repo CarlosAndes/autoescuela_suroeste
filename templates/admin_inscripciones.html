@@ -14,4 +14,20 @@
 <p role="status">{{ total }} resultados · Página {{ pagina }} de {{ paginas }}</p>
 {% for f in filas %}<article class="ins-record"><div class="ins-title"><div><h3>{{ f.nombre }}</h3><p class="ad-muted">#{{ f.id }} · {{ f.curso }} · {{ f.fecha_inscripcion.strftime('%d/%m/%Y %H:%M') }}</p></div><span class="ins-status">{{ f.estado_sincronizacion }}</span></div><details><summary>Ver información de la solicitud</summary><dl class="ins-details">
 {% for label, valor in [('Código de inscripción',f.codigo_inscripcion),('Tipo de documento',f.tipo_documento),('Documento',f.documento),('Celular',f.celular),('Correo',f.correo),('Nacimiento',f.fecha_nacimiento),('Sabe leer',f.sabe_leer),('Licencia C1',f.tiene_c1),('Valor del curso (COP)', '{:,}'.format(f.valor_curso).replace(',', '.')),('Tipo de pago',f.tipo_pago),('Comprobante',f.comprobante),('Estado',f.estado),('Autorización','Sí' if f.autoriza_datos else 'No'),('Versión de política',f.version_politica),('Fecha de autorización',f.fecha_autorizacion)] %}<div><dt>{{ label }}</dt><dd>{{ valor }}</dd></div>{% endfor %}</dl></details></article>{% else %}<p>No se encontraron inscripciones con estos filtros.</p>{% endfor %}
-<div class="ad-actions">{% if pagina > 1 %}<button class="ad-button ad-secondary" name="pagina" value="{{ pagina-1 }}">Anterior</button>{% endif %}{% if pagina < paginas %}<button class="ad-button ad-primary" name="pagina" value="{{ pagina+1 }}">Siguiente</button>{% endif %}</div></form></section><footer class="ad-footer">Autoescuela SUROESTE · Información de uso restringido</footer></main></div></body></html>
+<div class="ad-actions">{% if pagina > 1 %}<button class="ad-button ad-secondary" name="pagina" value="{{ pagina-1 }}">Anterior</button>{% endif %}{% if pagina < paginas %}<button class="ad-button ad-primary" name="pagina" value="{{ pagina+1 }}">Siguiente</button>{% endif %}</div></form></section><section class="ad-panel ins-backups" aria-labelledby="ins-backup-title">
+<h2 id="ins-backup-title">Exportación y copias de seguridad</h2>
+<p class="ad-muted">Información personal de uso restringido. Guarda los archivos en almacenamiento cifrado y autorizado; no los subas a GitHub.</p>
+<div class="ins-backup-grid">
+<form method="post" action="{{ url_for('exportar_inscripciones') }}" class="ins-backup-card">
+<input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="formato" value="xlsx">
+<h3><i class="fa-solid fa-file-excel" aria-hidden="true"></i> Exportar a Excel</h3>
+<p class="ad-muted">Registros activos. Deja ambas fechas vacías para exportar todos. Fechas de Colombia, inclusive.</p>
+<div class="ins-filters"><label>Desde<input type="date" name="desde"></label><label>Hasta<input type="date" name="hasta"></label></div>
+<button class="ad-button ad-primary" type="submit">Descargar Excel</button></form>
+<form method="post" action="{{ url_for('exportar_inscripciones') }}" class="ins-backup-card">
+<input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="formato" value="json">
+<h3><i class="fa-solid fa-database" aria-hidden="true"></i> Respaldo de inscripciones</h3>
+<p class="ad-muted">Copia JSON de todos los registros de Neon, incluidos los eliminados lógicamente, con identificadores y fechas originales. No incluye credenciales ni registros históricos aún no migrados.</p>
+<button class="ad-button ad-primary" type="submit">Descargar respaldo JSON</button></form>
+</div><p class="ad-help">La descarga no está cifrada y no restaura datos automáticamente. Máximo 20.000 registros por archivo.</p></section>
+<footer class="ad-footer">Autoescuela SUROESTE · Información de uso restringido</footer></main></div></body></html>
