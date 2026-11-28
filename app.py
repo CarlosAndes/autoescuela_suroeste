@@ -545,16 +545,28 @@ def admin():
         session["csrf_precios"] = secrets.token_urlsafe(32)
     datos = [(curso, obtener_precio(curso)) for curso in CURSOS_PRECIOS]
 
-    dashboard = dict.fromkeys(("total", "a2", "b1", "c1", "c2", "promo"), 0)
+    # No presentar un fallo de conexión como si hubiera cero inscripciones.
+    dashboard = dict.fromkeys(("total", "a2", "b1", "c1", "c2", "promo"), "No disponible")
+    import hashlib
+    huella = hashlib.sha256(GOOGLE_SCRIPT_URL.encode("utf-8")).hexdigest()[:12]
+    respuesta = None
     try:
+        if not re.fullmatch(r"https://script\.google\.com/macros/s/[A-Za-z0-9_-]+/exec", GOOGLE_SCRIPT_URL):
+            raise ValueError("URL no configurada o formato inválido")
         respuesta = requests.get(GOOGLE_SCRIPT_URL, timeout=(5, 15))
         respuesta.raise_for_status()
         resultado = respuesta.json()
         if not isinstance(resultado, dict):
             raise ValueError("Respuesta del dashboard inválida")
         dashboard = {k: max(0, int(resultado[k])) for k in dashboard}
-    except (requests.RequestException, ValueError, TypeError, KeyError, OverflowError):
-        app.logger.warning("No se pudieron consultar las estadísticas de Google Sheets")
+    except (requests.RequestException, ValueError, TypeError, KeyError, OverflowError) as exc:
+        app.logger.warning(
+            "DASHBOARD_DIAGNOSTICO tipo=%s http=%s url_huella=%s url_configurada=%s",
+            type(exc).__name__,
+            respuesta.status_code if respuesta is not None else "sin respuesta",
+            huella,
+            bool(GOOGLE_SCRIPT_URL),
+        )
 
     return render_template(
 
