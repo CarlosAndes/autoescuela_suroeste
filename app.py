@@ -90,6 +90,11 @@ def formato_precio(valor):
         int(valor)
     ).replace(",", ".")
 
+@app.route("/politica-privacidad")
+def politica_privacidad():
+    return render_template("politica_privacidad.html", version_politica=VERSION_POLITICA_DATOS)
+
+
 # INICIO
 
 @app.route("/")
