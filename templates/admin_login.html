@@ -14,6 +14,7 @@
 <section class="login-card" aria-labelledby="login-title">
 <h1 id="login-title">Ingreso administrador</h1>
 <p>Ingresa tus credenciales para acceder al panel.</p>
+{% if request.args.get("clave_actualizada") == "1" and not error %}<p role="status">Cambio solicitado. Ingresa con tu nueva contraseña.</p>{% endif %}
 {% if error %}<div class="login-error" role="alert">{{ error }}</div>{% endif %}
 <form method="POST" action="{{ url_for('admin_login') }}">
 <label for="usuario">Usuario</label>
