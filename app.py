@@ -626,6 +626,65 @@ def admin():
     )
 
 
+# CONSULTA ADMINISTRATIVA DE INSCRIPCIONES (SOLO LECTURA)
+@app.route("/admin/inscripciones", methods=["GET", "POST"])
+def admin_inscripciones():
+    if not sesion_admin_valida():
+        return redirect(url_for("admin_login"))
+    if not session.get("csrf_inscripciones"):
+        session["csrf_inscripciones"] = secrets.token_urlsafe(32)
+    token = session["csrf_inscripciones"]
+    filtros = {"buscar": "", "curso": "", "sincronizacion": "", "estado": ""}
+    pagina = 1
+    if request.method == "POST":
+        if not hmac.compare_digest(token.encode(), request.form.get("csrf_token", "").encode()):
+            abort(400, description="Formulario inválido o vencido.")
+        filtros = {k: request.form.get(k, "").strip() for k in filtros}
+        pagina = request.form.get("pagina", 1, type=int)
+    cursos = CURSOS_PRECIOS[:6]
+    sincronizaciones = ("PENDIENTE", "SINCRONIZADA", "ERROR")
+    estados = ("PENDIENTE", "CONFIRMADA", "CANCELADA")
+    if (len(filtros["buscar"]) > 250 or filtros["curso"] not in ("", *cursos)
+            or filtros["sincronizacion"] not in ("", *sincronizaciones)
+            or filtros["estado"] not in ("", *estados)):
+        abort(400, description="Filtros inválidos.")
+    condiciones = ["eliminado_en IS NULL"]
+    parametros = []
+    if filtros["buscar"]:
+        condiciones.append("(strpos(lower(nombre), lower(%s)) > 0 OR strpos(lower(documento), lower(%s)) > 0)")
+        parametros.extend([filtros["buscar"]] * 2)
+    for clave, columna in (("curso", "curso"), ("sincronizacion", "estado_sincronizacion"), ("estado", "estado")):
+        if filtros[clave]:
+            condiciones.append(columna + " = %s")
+            parametros.append(filtros[clave])
+    where = " AND ".join(condiciones)
+    try:
+        from psycopg.rows import dict_row
+        with conectar_admin() as conexion:
+            with conexion.cursor(row_factory=dict_row) as cursor:
+                resumen = cursor.execute("""SELECT COUNT(*) AS total,
+                    COUNT(*) FILTER (WHERE estado_sincronizacion = 'SINCRONIZADA') AS sincronizadas,
+                    COUNT(*) FILTER (WHERE estado_sincronizacion <> 'SINCRONIZADA') AS pendientes
+                    FROM inscripciones WHERE eliminado_en IS NULL""").fetchone()
+                total = cursor.execute("SELECT COUNT(*) AS total FROM inscripciones WHERE " + where, parametros).fetchone()["total"]
+                paginas = max(1, (total + 24) // 25)
+                pagina = max(1, min(pagina, paginas))
+                filas = cursor.execute("""SELECT id, codigo_inscripcion, nombre, tipo_documento, documento,
+                    celular, correo, fecha_nacimiento, sabe_leer, curso, tiene_c1, valor_curso,
+                    tipo_pago, comprobante, autoriza_datos, version_politica,
+                    fecha_autorizacion AT TIME ZONE 'America/Bogota' AS fecha_autorizacion,
+                    fecha_inscripcion AT TIME ZONE 'America/Bogota' AS fecha_inscripcion,
+                    estado, estado_sincronizacion
+                    FROM inscripciones WHERE """ + where + " ORDER BY id DESC LIMIT %s OFFSET %s",
+                    [*parametros, 25, (pagina - 1) * 25]).fetchall()
+    except Exception:
+        app.logger.error("No se pudo consultar las inscripciones administrativas")
+        abort(503, description="No fue posible consultar las inscripciones. Intenta más tarde.")
+    return render_template("admin_inscripciones.html", filas=filas, resumen=resumen,
+        filtros=filtros, cursos=cursos, sincronizaciones=sincronizaciones, estados=estados,
+        pagina=pagina, paginas=paginas, total=total, csrf_token=token)
+
+
 @app.route("/logout")
 def logout():
 
@@ -642,7 +701,7 @@ def logout():
 # ==================================================
 @app.after_request
 def integrar_accesibilidad_global(respuesta):
-    if request.endpoint in {"admin_login", "admin", "logout", "cambiar_clave"}:
+    if request.endpoint in {"admin_login", "admin", "logout", "cambiar_clave", "admin_inscripciones"}:
         respuesta.headers["Cache-Control"] = "no-store"
     # No modificar archivos estáticos, redirecciones ni respuestas no HTML.
     if (respuesta.mimetype != "text/html" or respuesta.is_streamed
