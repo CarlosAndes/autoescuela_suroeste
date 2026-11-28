@@ -1038,6 +1038,77 @@ def mover_papelera(codigo):
     return redirect(url_for(destino), code=303)
 
 
+
+# DIAGNÓSTICO HISTÓRICO: solo lectura, no importa ni asigna códigos.
+@app.route("/admin/inscripciones/migracion", methods=["GET", "POST"])
+def admin_migracion():
+    if not sesion_admin_valida():
+        return redirect(url_for("admin_login"))
+    if not session.get("csrf_inscripciones"):
+        session["csrf_inscripciones"] = secrets.token_urlsafe(32)
+    token = session["csrf_inscripciones"]
+    if request.method == "GET":
+        return render_template("admin_migracion.html", csrf_token=token, registros=None)
+    if not hmac.compare_digest(token.encode(), request.form.get("csrf_token", "").encode()):
+        abort(400, description="Formulario inválido o vencido.")
+    clave = os.environ.get("APPS_SCRIPT_SECRET", "")
+    if not re.fullmatch(r"[0-9a-f]{64}", clave) or not re.fullmatch(r"https://script\.google\.com/macros/s/[A-Za-z0-9_-]+/exec", GOOGLE_SCRIPT_URL):
+        abort(503, description="Integración con Sheets no configurada.")
+    etiquetas = {"FECHA":"Fecha de inscripción no verificable", "CURSO":"Categoría no reconocida", "CAMPOS":"Campos incompletos o demasiado largos", "DOCUMENTO":"Documento no válido", "TIPO_DOCUMENTO":"Tipo de documento no reconocido", "CONTACTO":"Datos de contacto no válidos", "NACIMIENTO":"Fecha de nacimiento no verificable", "EDAD":"Requiere revisión de autorización de menor", "REQUISITOS":"Requisitos del curso por revisar", "AUTORIZACION":"Evidencia de autorización insuficiente", "VALOR":"Valor histórico del curso no disponible"}
+    try:
+        import hashlib
+        from collections import Counter
+        respuesta = requests.post(GOOGLE_SCRIPT_URL, json={"accion":"diagnostico_historico", "api_secret":clave}, timeout=(5,20))
+        respuesta.raise_for_status()
+        datos = respuesta.json()
+        if not isinstance(datos,dict) or datos.get("success") is not True or datos.get("accion") != "diagnostico_historico":
+            codigo = datos.get("code") if isinstance(datos,dict) else None
+            app.logger.warning("MIGRACION_DIAGNOSTICO http=%s codigo=%s", respuesta.status_code, codigo if codigo in ("INVALID_ACTION","INVALID_COLUMNS","LIMIT_EXCEEDED","UNAUTHORIZED","PROCESSING_ERROR") else "RESPUESTA_INVALIDA")
+            raise ValueError("Diagnóstico no confirmado")
+        filas = datos["registros"]
+        if not isinstance(filas,list) or len(filas)>1000:
+            raise ValueError("Inventario inválido")
+        usadas = set()
+        for f in filas:
+            if not isinstance(f,dict) or type(f.get("fila")) is not int or not 2 <= f["fila"] <= 50000 or f["fila"] in usadas:
+                raise ValueError("Fila inválida")
+            usadas.add(f["fila"])
+            if f["curso"] not in ("", *CURSOS_PRECIOS[:6]) or not isinstance(f["fecha"],str) or (f["fecha"] and date.fromisoformat(f["fecha"]).isoformat()!=f["fecha"]):
+                raise ValueError("Datos inválidos")
+            if f["valor"] is not None and (type(f["valor"]) is not int or not 1<=f["valor"]<=999999999):
+                raise ValueError("Valor inválido")
+            if not isinstance(f["huella"],str) or (f["huella"] and not re.fullmatch(r"[0-9a-f]{64}",f["huella"])):
+                raise ValueError("Huella inválida")
+            if not isinstance(f["motivos"],list) or any(not isinstance(m,str) or m not in etiquetas for m in f["motivos"]):
+                raise ValueError("Motivos inválidos")
+        with conectar_admin() as conexion:
+            documentos = conexion.execute("SELECT documento FROM inscripciones LIMIT 20001").fetchall()
+        if len(documentos)>20000:
+            raise ValueError("Límite de comparación excedido")
+        conocidas = {hmac.new(clave.encode(), ('historico:'+str(d[0]).strip().upper()).encode(), hashlib.sha256).hexdigest() for d in documentos}
+        repetidas = Counter(f["huella"] for f in filas if f["huella"])
+        registros = []
+        for f in filas:
+            motivos = [etiquetas[m] for m in f["motivos"]]
+            if not f["huella"] and "Documento no válido" not in motivos:
+                motivos.append("Documento no verificable")
+            if not f["curso"] and "Categoría no reconocida" not in motivos:
+                motivos.append("Categoría no reconocida")
+            if not f["fecha"] and "Fecha de inscripción no verificable" not in motivos:
+                motivos.append("Fecha de inscripción no verificable")
+            if f["valor"] is None and "Valor histórico del curso no disponible" not in motivos:
+                motivos.append("Valor histórico del curso no disponible")
+            posible = bool(f["huella"] and (f["huella"] in conocidas or repetidas[f["huella"]]>1))
+            if posible:
+                motivos.append("Documento coincidente en Neon (incluida papelera) o entre filas sin código; no prueba duplicidad")
+            registros.append({"fila":f["fila"], "curso":f["curso"], "fecha":f["fecha"], "valor":f["valor"], "motivos":motivos, "estado":"Posible duplicado" if posible else "Requiere revisión" if motivos else "Candidato a revisión final"})
+        resumen = Counter(f["estado"] for f in registros)
+    except Exception as exc:
+        app.logger.warning("MIGRACION_DIAGNOSTICO tipo=%s", type(exc).__name__)
+        abort(503, description="No se pudo completar el diagnóstico histórico. No se modificó ninguna inscripción.")
+    return render_template("admin_migracion.html", csrf_token=token, registros=registros, resumen=resumen)
+
+
 @app.route("/logout")
 def logout():
 
@@ -1054,7 +1125,7 @@ def logout():
 # ==================================================
 @app.after_request
 def integrar_accesibilidad_global(respuesta):
-    if request.endpoint in {"admin_login", "admin", "logout", "cambiar_clave", "admin_inscripciones", "exportar_inscripciones", "verificar_inscripciones", "restaurar_inscripcion", "admin_papelera", "mover_papelera"}:
+    if request.endpoint in {"admin_login", "admin", "logout", "cambiar_clave", "admin_inscripciones", "exportar_inscripciones", "verificar_inscripciones", "restaurar_inscripcion", "admin_papelera", "mover_papelera", "admin_migracion"}:
         respuesta.headers["Cache-Control"] = "no-store"
     # No modificar archivos estáticos, redirecciones ni respuestas no HTML.
     if (respuesta.mimetype != "text/html" or respuesta.is_streamed
