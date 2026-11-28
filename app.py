@@ -907,6 +907,127 @@ def restaurar_inscripcion():
     return verificar_inscripciones()
 
 
+# PAPELERA ADMINISTRATIVA: Neon es la fuente de verdad.
+@app.get("/admin/inscripciones/papelera")
+def admin_papelera():
+    if not sesion_admin_valida():
+        return redirect(url_for("admin_login"))
+    if not session.get("csrf_inscripciones"):
+        session["csrf_inscripciones"] = secrets.token_urlsafe(32)
+    from psycopg.rows import dict_row
+    pagina = max(1, request.args.get("pagina", 1, type=int))
+    try:
+        with conectar_admin() as conexion:
+            with conexion.cursor(row_factory=dict_row) as cursor:
+                total = cursor.execute("SELECT COUNT(*) AS total FROM inscripciones WHERE eliminado_en IS NOT NULL").fetchone()["total"]
+                paginas = max(1, (total + 24) // 25)
+                pagina = min(pagina, paginas)
+                filas = cursor.execute("""SELECT id, codigo_inscripcion, nombre, curso, estado_sincronizacion,
+                    eliminado_en AT TIME ZONE 'America/Bogota' AS fecha_eliminacion
+                    FROM inscripciones WHERE eliminado_en IS NOT NULL ORDER BY eliminado_en DESC, id DESC
+                    LIMIT 25 OFFSET %s""", ((pagina - 1) * 25,)).fetchall()
+    except Exception:
+        app.logger.warning("PAPELERA consulta no disponible")
+        abort(503, description="No se pudo consultar la papelera.")
+    return render_template("admin_papelera.html", filas=filas, total=total, pagina=pagina,
+        paginas=paginas, csrf_token=session["csrf_inscripciones"], seleccionado=None)
+
+
+@app.route("/admin/inscripciones/papelera/<uuid:codigo>", methods=["GET", "POST"])
+def mover_papelera(codigo):
+    if not sesion_admin_valida():
+        return redirect(url_for("admin_login"))
+    if not session.get("csrf_inscripciones"):
+        session["csrf_inscripciones"] = secrets.token_urlsafe(32)
+    token = session["csrf_inscripciones"]
+    from psycopg.rows import dict_row
+    if request.method == "GET":
+        try:
+            with conectar_admin() as conexion:
+                with conexion.cursor(row_factory=dict_row) as cursor:
+                    f = cursor.execute("""SELECT id, codigo_inscripcion, nombre, curso, eliminado_en
+                        FROM inscripciones WHERE codigo_inscripcion=%s""", (codigo,)).fetchone()
+        except Exception:
+            abort(503, description="No se pudo consultar la inscripción.")
+        if f is None or f["eliminado_en"] is not None:
+            abort(404)
+        return render_template("admin_papelera.html", seleccionado=f, csrf_token=token)
+    if not hmac.compare_digest(token.encode(), request.form.get("csrf_token", "").encode()):
+        abort(400, description="Formulario inválido o vencido.")
+    if request.form.get("confirmar") != "si":
+        abort(400, description="Debes confirmar la operación.")
+    accion = request.form.get("accion")
+    if accion not in {"eliminar", "reintentar", "reactivar"}:
+        abort(400, description="Acción inválida.")
+    clave = os.environ.get("APPS_SCRIPT_SECRET", "")
+    if accion != "reactivar" and (not re.fullmatch(r"[0-9a-f]{64}", clave) or not re.fullmatch(r"https://script\.google\.com/macros/s/[A-Za-z0-9_-]+/exec", GOOGLE_SCRIPT_URL)):
+        abort(503, description="Integración con Sheets no configurada.")
+    destino = "admin_papelera"
+    try:
+        # Primero confirmar el estado lógico en Neon, antes de tocar Sheets.
+        with conectar_admin() as conexion:
+            with conexion.cursor(row_factory=dict_row) as cursor:
+                f = cursor.execute("""SELECT eliminado_en, estado_sincronizacion FROM inscripciones
+                    WHERE codigo_inscripcion=%s FOR UPDATE""", (codigo,)).fetchone()
+                if f is None:
+                    mensaje = "La inscripción no existe."
+                    flash(mensaje, "papelera_error")
+                    return redirect(url_for(destino), code=303)
+                if accion == "reactivar":
+                    if f["eliminado_en"] is None or f["estado_sincronizacion"] != "SINCRONIZADA":
+                        flash("Confirma primero el retiro de Sheets antes de reactivar.", "papelera_error")
+                        return redirect(url_for(destino), code=303)
+                    cursor.execute("""UPDATE inscripciones SET eliminado_en=NULL, estado_sincronizacion='PENDIENTE',
+                        fecha_sincronizacion=NULL WHERE codigo_inscripcion=%s""", (codigo,))
+                elif accion == "eliminar":
+                    if f["eliminado_en"] is not None or f["estado_sincronizacion"] != "SINCRONIZADA":
+                        flash("Solo se pueden enviar a papelera registros activos con copia confirmada. Revisa la sincronización primero.", "papelera_error")
+                        return redirect(url_for("admin_inscripciones"), code=303)
+                    cursor.execute("""UPDATE inscripciones SET eliminado_en=NOW(), estado_sincronizacion='PENDIENTE',
+                        fecha_sincronizacion=NULL WHERE codigo_inscripcion=%s""", (codigo,))
+                elif f["eliminado_en"] is not None and f["estado_sincronizacion"] == "SINCRONIZADA":
+                    flash("El retiro ya está confirmado. Si hay una fila en Sheets, revisa el inventario.", "papelera_ok")
+                    return redirect(url_for(destino), code=303)
+                elif f["eliminado_en"] is None:
+                    flash("El registro ya está activo. No se retiró de Sheets.", "papelera_error")
+                    return redirect(url_for(destino), code=303)
+        if accion == "reactivar":
+            flash("Inscripción reactivada en Neon. Usa Verificar sincronización y Restaurar inscripción para recuperar la copia en Sheets.", "papelera_ok")
+            return redirect(url_for("admin_inscripciones"), code=303)
+    except Exception as exc:
+        app.logger.warning("PAPELERA estado Neon tipo=%s", type(exc).__name__)
+        flash("No se pudo confirmar el cambio en Neon. Revisa el estado antes de repetir.", "papelera_error")
+        return redirect(url_for(destino), code=303)
+    # Si Sheets falla, el registro queda en papelera y el retiro puede reintentarse.
+    try:
+        with conectar_admin() as conexion:
+            with conexion.cursor(row_factory=dict_row) as cursor:
+                f = cursor.execute("""SELECT eliminado_en, documento, tipo_documento, curso, fecha_autorizacion
+                    FROM inscripciones WHERE codigo_inscripcion=%s FOR UPDATE""", (codigo,)).fetchone()
+                if f is None or f["eliminado_en"] is None:
+                    flash("El registro ya no está en papelera. No se modificó Sheets.", "papelera_error")
+                    return redirect(url_for(destino), code=303)
+                datos = {"accion":"retirar", "api_secret":clave, "codigo_inscripcion":str(codigo),
+                    "documento":f["documento"], "tipo_documento":f["tipo_documento"], "curso":f["curso"],
+                    "fecha_autorizacion":f["fecha_autorizacion"].astimezone(timezone.utc).isoformat()}
+                respuesta = requests.post(GOOGLE_SCRIPT_URL, json=datos, timeout=(5, 30))
+                respuesta.raise_for_status()
+                r = respuesta.json()
+                if not isinstance(r, dict) or r.get("success") is not True or r.get("accion") != "retirar" or r.get("codigo_inscripcion") != str(codigo):
+                    cursor.execute("UPDATE inscripciones SET estado_sincronizacion='PENDIENTE', fecha_sincronizacion=NULL WHERE codigo_inscripcion=%s", (codigo,))
+                    mensaje = "Registro en papelera. Retiro de Sheets no confirmado; revisa posibles coincidencias antes de reintentar."
+                    categoria = "papelera_error"
+                else:
+                    cursor.execute("UPDATE inscripciones SET estado_sincronizacion='SINCRONIZADA', fecha_sincronizacion=NOW() WHERE codigo_inscripcion=%s", (codigo,))
+                    mensaje = "Registro en papelera. Ausencia del identificador en Sheets confirmada."
+                    categoria = "papelera_ok"
+        flash(mensaje, categoria)
+    except Exception as exc:
+        app.logger.warning("PAPELERA retiro no confirmado tipo=%s", type(exc).__name__)
+        flash("Retiro de Sheets no confirmado. El registro permanece en Neon; revisa la papelera y el inventario.", "papelera_error")
+    return redirect(url_for(destino), code=303)
+
+
 @app.route("/logout")
 def logout():
 
@@ -923,7 +1044,7 @@ def logout():
 # ==================================================
 @app.after_request
 def integrar_accesibilidad_global(respuesta):
-    if request.endpoint in {"admin_login", "admin", "logout", "cambiar_clave", "admin_inscripciones", "exportar_inscripciones", "verificar_inscripciones", "restaurar_inscripcion"}:
+    if request.endpoint in {"admin_login", "admin", "logout", "cambiar_clave", "admin_inscripciones", "exportar_inscripciones", "verificar_inscripciones", "restaurar_inscripcion", "admin_papelera", "mover_papelera"}:
         respuesta.headers["Cache-Control"] = "no-store"
     # No modificar archivos estáticos, redirecciones ni respuestas no HTML.
     if (respuesta.mimetype != "text/html" or respuesta.is_streamed
