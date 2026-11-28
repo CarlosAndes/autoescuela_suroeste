@@ -5,6 +5,15 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Reserva tu cupo | Autoescuela SUROESTE</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/reserva_cupo_seguro.css') }}">
+  <style>
+    .reserva-privacidad{grid-column:1/-1;min-width:0;margin:0;padding:16px;border:1px solid #85978a;border-radius:12px;line-height:1.5;overflow-wrap:anywhere}
+    .reserva-privacidad legend{padding:0 6px;font-weight:700}
+    .reserva-privacidad p{margin:0 0 10px}
+    .reserva-privacidad a{color:inherit;text-decoration:underline;text-underline-offset:3px}
+    .reserva-privacidad-opcion{display:flex;align-items:flex-start;gap:10px;margin-top:14px;cursor:pointer;min-height:44px}
+    .reserva-privacidad-opcion input{flex:0 0 auto;width:22px;height:22px;margin:3px 0 0;accent-color:#17683b}
+    .reserva-privacidad a:focus-visible,.reserva-privacidad input:focus-visible{outline:3px solid currentColor;outline-offset:3px}
+  </style>
 </head>
 <body class="reserva-page">
   {% set precio_formateado = "{:,}".format(precio|int).replace(",", ".") if precio is not none and precio|string|trim|length else "Por confirmar" %}
@@ -39,13 +48,23 @@
             <div class="reserva-field"><label for="documento">Número de documento <span>*</span></label><input id="documento" name="documento" type="text" maxlength="30" placeholder="Número de identificación" required></div>
             <div class="reserva-field"><label for="celular">Celular <span>*</span></label><input id="celular" name="celular" type="tel" inputmode="tel" autocomplete="tel" maxlength="25" placeholder="Número de contacto" required></div>
             <div class="reserva-field"><label for="correo">Correo electrónico <span>*</span></label><input id="correo" name="correo" type="email" placeholder="ejemplo@correo.com" autocomplete="email" required></div>
-            <div class="reserva-field"><label for="fecha_nacimiento">Fecha de nacimiento <span>*</span></label><input id="fecha_nacimiento" name="fecha_nacimiento" type="date" aria-describedby="ayuda-edad" required><small id="ayuda-edad">Debes tener al menos 16 años y 1 mes.</small></div>
+            <div class="reserva-field"><label for="fecha_nacimiento">Fecha de nacimiento <span>*</span></label><input id="fecha_nacimiento" name="fecha_nacimiento" type="date" aria-describedby="ayuda-edad" required><small id="ayuda-edad">Si eres menor de 18 años, realiza el trámite con tu representante legal directamente con la autoescuela.</small></div>
             <div class="reserva-field"><label for="sabe_leer">¿Sabes leer y escribir? <span>*</span></label><select id="sabe_leer" name="sabe_leer" required><option value="" selected disabled>Selecciona una opción</option><option>Sí</option><option>No</option></select></div>
             {% if curso and "C2" in curso %}
             <div class="reserva-field full"><label for="tiene_c1">🚛 ¿Actualmente tienes licencia C1?</label><select id="tiene_c1" name="tiene_c1"><option>Seleccione</option><option>Sí</option><option>No</option></select><small>Para la categoría C2 se requiere contar previamente con C1.</small></div>
             {% endif %}
+            <fieldset class="reserva-privacidad" aria-describedby="privacidad-finalidad">
+              <input type="hidden" name="version_politica" value="{{ version_politica }}">
+              <legend>Autorización de tratamiento de datos personales</legend>
+              <p id="privacidad-finalidad">Autoescuela SUROESTE utilizará tus datos para gestionar tu solicitud de separación de cupo, contactarte sobre el proceso de inscripción y verificar el pago.</p>
+              <p><a href="/politica-privacidad" target="_blank" rel="noopener noreferrer">Consultar la política de tratamiento de datos personales (abre en otra pestaña)</a>.</p>
+              <label class="reserva-privacidad-opcion" for="autoriza_datos">
+                <input id="autoriza_datos" name="autoriza_datos" type="checkbox" value="si" required>
+                <span>He leído la información y autorizo el tratamiento de mis datos personales para las finalidades indicadas. (Obligatorio)</span>
+              </label>
+            </fieldset>
           </div>
-          <div class="reserva-panel-footer"><span>Tus datos serán utilizados para gestionar la solicitud de inscripción.</span><button type="button" class="reserva-button" id="continuarBtn">Continuar al pago →</button></div>
+          <div class="reserva-panel-footer"><span>Revisa tus datos y la autorización antes de continuar.</span><button type="button" class="reserva-button" id="continuarBtn">Continuar al pago →</button></div>
         </div>
 
         <div class="reserva-panel" id="paso2" hidden>
@@ -75,6 +94,7 @@
       const indicador2 = document.getElementById('indicador-2');
       const nacimiento = document.getElementById('fecha_nacimiento');
       const sabeLeer = document.getElementById('sabe_leer');
+      const autorizaDatos = document.getElementById('autoriza_datos');
       const continuar = document.getElementById('continuarBtn');
       const enviar = document.getElementById('enviarBtn');
       const area = document.getElementById('reserva-scroll-area');
@@ -95,6 +115,7 @@
         }
       }
       function validarPrimeraEtapa() {
+        autorizaDatos.setCustomValidity(autorizaDatos.checked ? '' : 'Debes autorizar el tratamiento de datos para continuar con la solicitud.');
         for (const campo of paso1.querySelectorAll('input, select')) {
           if (!campo.checkValidity()) {
             mostrarPaso(1, false);
@@ -109,8 +130,8 @@
       form.noValidate = true;
       // Calcula el límite de edad con fecha local y evita desbordes de fin de mes.
       const hoy = new Date();
-      const limite = new Date(hoy.getFullYear() - 16, hoy.getMonth() - 1, hoy.getDate());
-      if (limite.getMonth() !== ((hoy.getMonth() - 1 + 12) % 12)) {
+      const limite = new Date(hoy.getFullYear() - 18, hoy.getMonth(), hoy.getDate());
+      if (limite.getMonth() !== hoy.getMonth()) {
         limite.setDate(0);
       }
       const iso = [limite.getFullYear(), String(limite.getMonth() + 1).padStart(2, '0'), String(limite.getDate()).padStart(2, '0')].join('-');
@@ -120,6 +141,7 @@
         sabeLeer.setCustomValidity(sabeLeer.value === 'No' ? avisoLectura : '');
       }
       sabeLeer.addEventListener('change', validarLectura);
+      autorizaDatos.addEventListener('change', function () { this.setCustomValidity(''); });
       nacimiento.addEventListener('input', function () { this.setCustomValidity(''); });
       continuar.addEventListener('click', function () {
         validarLectura();
