@@ -1,0 +1,18 @@
+  <aside class="ad-sidebar">
+    <div class="ad-brand"><img src="{{ url_for('static', filename='img/logo.jpg') }}" alt="" width="48" height="48"><div><strong>Autoescuela SUROESTE</strong><span>Administración</span></div></div>
+    <nav class="ad-nav" aria-label="Navegación administrativa">
+      <span class="ad-nav-label">GESTIÓN</span>
+      <a href="{{ url_for('admin') }}"{% if request.endpoint == 'admin' %} aria-current="page"{% endif %}><i class="fa-solid fa-chart-pie" aria-hidden="true"></i> Resumen</a>
+      <a href="{{ url_for('admin_inscripciones') }}"{% if request.endpoint == 'admin_inscripciones' %} aria-current="page"{% endif %}><i class="fa-solid fa-database" aria-hidden="true"></i> Inscripciones</a>
+      <a href="{{ url_for('admin_precios') }}"{% if request.endpoint == 'admin_precios' %} aria-current="page"{% endif %}><i class="fa-solid fa-sliders" aria-hidden="true"></i> Precios</a>
+      <a href="{{ url_for('admin_sincronizacion') }}"{% if request.endpoint in ('admin_sincronizacion','verificar_inscripciones','restaurar_inscripcion') %} aria-current="page"{% endif %}><i class="fa-solid fa-arrows-rotate" aria-hidden="true"></i> Sincronización</a>
+      <a href="{{ url_for('admin_respaldos') }}"{% if request.endpoint == 'admin_respaldos' %} aria-current="page"{% endif %}><i class="fa-solid fa-file-export" aria-hidden="true"></i> Copias de seguridad</a>
+      <a href="{{ url_for('admin_migracion') }}"{% if request.endpoint == 'admin_migracion' %} aria-current="page"{% endif %}><i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i> Migración histórica</a>
+      <a href="{{ url_for('admin_papelera') }}"{% if request.endpoint == 'admin_papelera' %} aria-current="page"{% endif %}><i class="fa-solid fa-trash" aria-hidden="true"></i> Papelera</a>
+      <a href="{{ url_for('cambiar_clave') }}"{% if request.endpoint == 'cambiar_clave' %} aria-current="page"{% endif %}><i class="fa-solid fa-shield-halved" aria-hidden="true"></i> Seguridad</a>
+      <span class="ad-nav-label">GOOGLE SHEETS</span>
+      <a href="https://docs.google.com/spreadsheets/d/1uhB6qw2P32S50GGEE6X8SrAjXQZ6VqXeHJDh9c8ND-k/edit#gid=1504787890" target="_blank" rel="noopener noreferrer"><i class="fa-solid fa-chart-column" aria-hidden="true"></i> Dashboard externo <span class="ad-sr">(nueva pestaña)</span><i class="fa-solid fa-arrow-up-right-from-square ad-external" aria-hidden="true"></i></a>
+      <a href="https://docs.google.com/spreadsheets/d/1uhB6qw2P32S50GGEE6X8SrAjXQZ6VqXeHJDh9c8ND-k/edit" target="_blank" rel="noopener noreferrer"><i class="fa-solid fa-list" aria-hidden="true"></i> Ver inscripciones <span class="ad-sr">(nueva pestaña)</span><i class="fa-solid fa-arrow-up-right-from-square ad-external" aria-hidden="true"></i></a>
+      <a class="ad-logout" href="{{ url_for('logout') }}"><i class="fa-solid fa-arrow-right-from-bracket" aria-hidden="true"></i> Cerrar sesión</a>
+    </nav>
+  </aside>

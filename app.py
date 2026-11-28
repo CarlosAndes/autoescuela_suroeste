@@ -564,28 +564,7 @@ def admin():
         )
 
     if request.method == "POST":
-        token = session.get("csrf_precios", "")
-        recibido = request.form.get("csrf_token", "")
-        if not token or not hmac.compare_digest(token.encode("utf-8"), recibido.encode("utf-8")):
-            abort(400, description="Formulario de precios inválido o vencido. Vuelve al panel y recarga la página.")
-        try:
-            cambios = [(validar_precio(request.form.get(nombre, "")), nombre) for nombre in CURSOS_PRECIOS]
-        except ValueError as exc:
-            abort(400, description=str(exc))
-        try:
-            with conectar_admin() as conexion:
-                with conexion.cursor() as cursor:
-                    cursor.executemany("UPDATE configuracion_precios SET precio=%s WHERE curso=%s", cambios)
-                    if cursor.rowcount != len(CURSOS_PRECIOS):
-                        raise RuntimeError("Catálogo incompleto")
-        except Exception:
-            app.logger.error("No se pudo confirmar el guardado de precios")
-            abort(503, description="No se pudo confirmar el guardado. Consulta los precios antes de repetirlo.")
-        return redirect(url_for("admin"), code=303)
-
-    if not session.get("csrf_precios"):
-        session["csrf_precios"] = secrets.token_urlsafe(32)
-    datos = [(curso, obtener_precio(curso)) for curso in CURSOS_PRECIOS]
+        return admin_precios()
 
     # No presentar un fallo de conexión como si hubiera cero inscripciones.
     dashboard = dict.fromkeys(("total", "a2", "b1", "c1", "c2", "promo"), "No disponible")
@@ -614,8 +593,6 @@ def admin():
 
         "admin.html",
 
-        datos=datos,
-        csrf_token=session["csrf_precios"],
 
         total=dashboard["total"],
         a2=dashboard["a2"],
@@ -625,6 +602,38 @@ def admin():
         promo=dashboard["promo"]
 
     )
+
+
+@app.route("/admin/precios", methods=["GET", "POST"])
+def admin_precios():
+    if not sesion_admin_valida():
+        return redirect(url_for("admin_login"))
+    if request.method == "POST":
+        token = session.get("csrf_precios", "")
+        recibido = request.form.get("csrf_token", "")
+        if not token or not hmac.compare_digest(token.encode("utf-8"), recibido.encode("utf-8")):
+            abort(400, description="Formulario de precios inválido o vencido. Vuelve al panel y recarga la página.")
+        try:
+            cambios = [(validar_precio(request.form.get(nombre, "")), nombre) for nombre in CURSOS_PRECIOS]
+        except ValueError as exc:
+            abort(400, description=str(exc))
+        try:
+            with conectar_admin() as conexion:
+                with conexion.cursor() as cursor:
+                    cursor.executemany("UPDATE configuracion_precios SET precio=%s WHERE curso=%s", cambios)
+                    if cursor.rowcount != len(CURSOS_PRECIOS):
+                        raise RuntimeError("Catálogo incompleto")
+        except Exception:
+            app.logger.error("No se pudo confirmar el guardado de precios")
+            abort(503, description="No se pudo confirmar el guardado. Consulta los precios antes de repetirlo.")
+        flash("Precios guardados correctamente.", "precios_ok")
+        return redirect(url_for("admin_precios"), code=303)
+
+    if not session.get("csrf_precios"):
+        session["csrf_precios"] = secrets.token_urlsafe(32)
+    datos = [(curso, obtener_precio(curso)) for curso in CURSOS_PRECIOS]
+
+    return render_template("admin_precios.html", datos=datos, csrf_token=session["csrf_precios"])
 
 
 # CONSULTA ADMINISTRATIVA DE INSCRIPCIONES (SOLO LECTURA)
@@ -637,11 +646,15 @@ def admin_inscripciones():
     token = session["csrf_inscripciones"]
     filtros = {"buscar": "", "curso": "", "sincronizacion": "", "estado": ""}
     pagina = 1
+    por_pagina = 5
     if request.method == "POST":
         if not hmac.compare_digest(token.encode(), request.form.get("csrf_token", "").encode()):
             abort(400, description="Formulario inválido o vencido.")
         filtros = {k: request.form.get(k, "").strip() for k in filtros}
         pagina = request.form.get("pagina", 1, type=int)
+        por_pagina = request.form.get("por_pagina", 5, type=int)
+        if por_pagina not in (5, 10, 20):
+            abort(400, description="Tamaño de página inválido.")
     cursos = CURSOS_PRECIOS[:6]
     sincronizaciones = ("PENDIENTE", "SINCRONIZADA", "ERROR")
     estados = ("PENDIENTE", "CONFIRMADA", "CANCELADA")
@@ -668,7 +681,7 @@ def admin_inscripciones():
                     COUNT(*) FILTER (WHERE estado_sincronizacion <> 'SINCRONIZADA') AS pendientes
                     FROM inscripciones WHERE eliminado_en IS NULL""").fetchone()
                 total = cursor.execute("SELECT COUNT(*) AS total FROM inscripciones WHERE " + where, parametros).fetchone()["total"]
-                paginas = max(1, (total + 24) // 25)
+                paginas = max(1, (total + por_pagina - 1) // por_pagina)
                 pagina = max(1, min(pagina, paginas))
                 filas = cursor.execute("""SELECT id, codigo_inscripcion, nombre, tipo_documento, documento,
                     celular, correo, fecha_nacimiento, sabe_leer, curso, tiene_c1, valor_curso,
@@ -677,13 +690,31 @@ def admin_inscripciones():
                     fecha_inscripcion AT TIME ZONE 'America/Bogota' AS fecha_inscripcion,
                     estado, estado_sincronizacion
                     FROM inscripciones WHERE """ + where + " ORDER BY id DESC LIMIT %s OFFSET %s",
-                    [*parametros, 25, (pagina - 1) * 25]).fetchall()
+                    [*parametros, por_pagina, (pagina - 1) * por_pagina]).fetchall()
     except Exception:
         app.logger.error("No se pudo consultar las inscripciones administrativas")
         abort(503, description="No fue posible consultar las inscripciones. Intenta más tarde.")
     return render_template("admin_inscripciones.html", filas=filas, resumen=resumen,
         filtros=filtros, cursos=cursos, sincronizaciones=sincronizaciones, estados=estados,
-        pagina=pagina, paginas=paginas, total=total, csrf_token=token)
+        pagina=pagina, paginas=paginas, total=total, csrf_token=token, por_pagina=por_pagina)
+
+
+@app.get("/admin/inscripciones/sincronizacion")
+def admin_sincronizacion():
+    if not sesion_admin_valida():
+        return redirect(url_for("admin_login"))
+    if not session.get("csrf_inscripciones"):
+        session["csrf_inscripciones"] = secrets.token_urlsafe(32)
+    return render_template("admin_sincronizacion.html", csrf_token=session["csrf_inscripciones"])
+
+
+@app.get("/admin/inscripciones/respaldos")
+def admin_respaldos():
+    if not sesion_admin_valida():
+        return redirect(url_for("admin_login"))
+    if not session.get("csrf_inscripciones"):
+        session["csrf_inscripciones"] = secrets.token_urlsafe(32)
+    return render_template("admin_respaldos.html", csrf_token=session["csrf_inscripciones"])
 
 
 # EXPORTACIONES ADMINISTRATIVAS (SOLO LECTURA)
@@ -1125,7 +1156,7 @@ def logout():
 # ==================================================
 @app.after_request
 def integrar_accesibilidad_global(respuesta):
-    if request.endpoint in {"admin_login", "admin", "logout", "cambiar_clave", "admin_inscripciones", "exportar_inscripciones", "verificar_inscripciones", "restaurar_inscripcion", "admin_papelera", "mover_papelera", "admin_migracion"}:
+    if request.endpoint in {"admin_login", "admin", "admin_precios", "logout", "cambiar_clave", "admin_inscripciones", "exportar_inscripciones", "verificar_inscripciones", "restaurar_inscripcion", "admin_papelera", "mover_papelera", "admin_migracion", "admin_sincronizacion", "admin_respaldos"}:
         respuesta.headers["Cache-Control"] = "no-store"
     # No modificar archivos estáticos, redirecciones ni respuestas no HTML.
     if (respuesta.mimetype != "text/html" or respuesta.is_streamed

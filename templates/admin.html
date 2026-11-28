@@ -9,24 +9,11 @@
 <body class="ad-body">
 <a class="ad-skip" href="#ad-main">Saltar al contenido</a>
 <div class="ad-layout">
-  <aside class="ad-sidebar">
-    <div class="ad-brand"><img src="{{ url_for('static', filename='img/logo.jpg') }}" alt="" width="48" height="48"><div><strong>Autoescuela SUROESTE</strong><span>Administración</span></div></div>
-    <nav class="ad-nav" aria-label="Navegación administrativa">
-      <span class="ad-nav-label">GESTIÓN</span>
-      <a href="#resumen"><i class="fa-solid fa-chart-pie" aria-hidden="true"></i> Resumen</a>
-      <a href="#precios"><i class="fa-solid fa-sliders" aria-hidden="true"></i> Precios</a>
-      <a href="{{ url_for('cambiar_clave') }}"><i class="fa-solid fa-shield-halved" aria-hidden="true"></i> Seguridad y contraseña</a>
-      <a href="{{ url_for('admin_inscripciones') }}"><i class="fa-solid fa-database" aria-hidden="true"></i> Inscripciones guardadas</a>
-      <span class="ad-nav-label">GOOGLE SHEETS</span>
-      <a href="https://docs.google.com/spreadsheets/d/1uhB6qw2P32S50GGEE6X8SrAjXQZ6VqXeHJDh9c8ND-k/edit#gid=1504787890" target="_blank" rel="noopener noreferrer"><i class="fa-solid fa-chart-column" aria-hidden="true"></i> Dashboard externo <span class="ad-sr">(nueva pestaña)</span><i class="fa-solid fa-arrow-up-right-from-square ad-external" aria-hidden="true"></i></a>
-      <a href="https://docs.google.com/spreadsheets/d/1uhB6qw2P32S50GGEE6X8SrAjXQZ6VqXeHJDh9c8ND-k/edit" target="_blank" rel="noopener noreferrer"><i class="fa-solid fa-list" aria-hidden="true"></i> Ver inscripciones <span class="ad-sr">(nueva pestaña)</span><i class="fa-solid fa-arrow-up-right-from-square ad-external" aria-hidden="true"></i></a>
-      <a class="ad-logout" href="{{ url_for('logout') }}"><i class="fa-solid fa-arrow-right-from-bracket" aria-hidden="true"></i> Cerrar sesión</a>
-    </nav>
-  </aside>
+  {% include "componentes/menu_admin.html" %}
   <main id="ad-main" class="ad-main" tabindex="-1">
-    <header class="ad-top"><div><p class="ad-eyebrow">GESTIÓN ADMINISTRATIVA</p><h1>Panel administrativo</h1><p class="ad-muted">Consulta las inscripciones y administra las tarifas de los cursos.</p></div><div class="ad-user"><i class="fa-solid fa-user-shield" aria-hidden="true"></i> Administrador</div></header>
+    <header class="ad-top"><div><p class="ad-eyebrow">GESTIÓN ADMINISTRATIVA</p><h1>Resumen</h1><p class="ad-muted">Estadísticas de Google Sheets.</p></div><div class="ad-user"><i class="fa-solid fa-user-shield" aria-hidden="true"></i> Administrador</div></header>
     <section id="resumen" aria-labelledby="ad-resumen-title">
-      <div class="ad-heading"><div><h2 id="ad-resumen-title">Resumen de inscripciones</h2><p class="ad-muted">Datos recibidos de Google Sheets</p></div></div>
+      <div class="ad-heading"><div><h2 id="ad-resumen-title">Resumen de inscripciones</h2></div></div>
       {% set categorias = [('A2', 'Motocicleta', a2, 'fa-motorcycle'), ('B1', 'Vehículo particular', b1, 'fa-car'), ('C1', 'Servicio público', c1, 'fa-taxi'), ('C2', 'Vehículo pesado', c2, 'fa-truck'), ('Promociones', 'Cursos combinados', promo, 'fa-tags')] %}
       <div class="ad-stats">
         <article class="ad-stat ad-stat-total"><i class="fa-solid fa-users" aria-hidden="true"></i><p>Total de inscritos</p><strong>{{ total }}</strong><small>Todas las categorías</small></article>
@@ -36,27 +23,13 @@
       </div>
       <section class="ad-panel ad-distribution" aria-labelledby="ad-distribution-title">
         <h3 id="ad-distribution-title">Distribución por categoría</h3>
+        {% if total is number %}
         {% for codigo, descripcion, cantidad, icono in categorias %}
         {% set porcentaje = ((cantidad|int * 100 / (total|int)) if total|int > 0 else 0) %}
         <div class="ad-bar-row"><span>{{ codigo }}</span><progress class="ad-track" max="100" value="{{ [100, [0, porcentaje]|max]|min }}" aria-label="Porcentaje de inscripciones {{ codigo }}"></progress><strong>{{ cantidad }}</strong></div>
         {% endfor %}
+        {% else %}<p class="ad-muted">Estadísticas temporalmente no disponibles.</p>{% endif %}
       </section>
-    </section>
-    <section id="precios" class="ad-panel ad-prices" aria-labelledby="ad-precios-title">
-      <div class="ad-heading"><div><h2 id="ad-precios-title">Administración de precios</h2><p class="ad-muted">Tarifas expresadas en pesos colombianos (COP).</p></div></div>
-      {% if error %}<p class="ad-alert" role="alert">{{ error }}</p>{% endif %}
-      {% if mensaje %}<p class="ad-notice" role="status">{{ mensaje }}</p>{% endif %}
-      {% set nombres = {'A2':'Motocicleta A2','B1':'Particular B1','C1':'Servicio público C1','C2':'Vehículo pesado C2','A2+B1':'Promoción A2 + B1','A2+C1':'Promoción A2 + C1','LICENCIA':'Licencia individual','LICENCIA_PROMO':'Licencia promoción'} %}
-      <form method="POST" action="{{ url_for('admin') }}" id="ad-price-form">
-        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-        <p id="ad-price-help" class="ad-help">Edita el valor correspondiente y guarda los cambios. Los puntos separan los miles.</p>
-        <table class="ad-table"><thead><tr><th scope="col">Concepto</th><th scope="col">Tarifa (COP)</th></tr></thead><tbody>
-        {% for fila in datos %}
-          <tr><th scope="row"><label for="ad-price-{{ loop.index }}">{{ nombres.get(fila[0], fila[0]) }}</label><small>{{ fila[0] }}</small></th><td><div class="ad-input-wrap"><span aria-hidden="true">$</span><input id="ad-price-{{ loop.index }}" type="text" name="{{ fila[0] }}" value="{{ '{:,}'.format(fila[1]|int).replace(',', '.') }}" inputmode="numeric" pattern="[0-9]+(\.[0-9]{3})*" maxlength="20" required aria-describedby="ad-price-help" autocomplete="off"></div></td></tr>
-        {% endfor %}
-        </tbody></table>
-        <div class="ad-actions"><button type="reset" class="ad-button ad-secondary">Restablecer edición</button><button type="submit" class="ad-button ad-primary"><i class="fa-solid fa-floppy-disk" aria-hidden="true"></i> Guardar cambios</button></div>
-      </form>
     </section>
     <footer class="ad-footer">Autoescuela SUROESTE · Gestión de solicitudes y tarifas</footer>
   </main>
