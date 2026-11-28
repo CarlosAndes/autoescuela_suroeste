@@ -1,0 +1,7 @@
+.site-header .nav-wrap { position: relative; }
+.site-header .main-nav a { pointer-events: auto; cursor: pointer; }
+.site-header .main-nav a.active { text-decoration: underline; text-underline-offset: 6px; }
+.site-header .main-nav a:focus-visible { outline: 3px solid #ffda44; outline-offset: 3px; }
+#categorias, #promociones, #beneficios, #contacto { scroll-margin-top: var(--nav-offset, 100px); }
+html { scroll-behavior: smooth; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
