@@ -39,17 +39,17 @@
       </div>
 
       <!-- Se conservan method, enctype y todos los name del formulario original. -->
-      <form method="POST" enctype="multipart/form-data" id="formReserva">
+      <form method="POST" enctype="multipart/form-data" id="formReserva" data-edad-minima="{{ edad_minima }}" data-hoy="{{ hoy_colombia }}">
         <div class="reserva-panel" id="paso1">
           <div class="reserva-panel-heading"><div class="reserva-icon">👤</div><div><h2 id="titulo-paso1" tabindex="-1">Información del aspirante</h2><p>Ingresa tus datos tal como aparecen en tu documento.</p></div></div>
           <div class="reserva-fields">
-            <div class="reserva-field full"><label for="nombre">Nombre completo <span>*</span></label><input id="nombre" name="nombre" type="text" placeholder="Nombres y apellidos" autocomplete="name" required></div>
+            <div class="reserva-field full"><label for="nombre">Nombre completo <span>*</span></label><input id="nombre" name="nombre" type="text" placeholder="NOMBRES Y APELLIDOS" autocomplete="name" autocapitalize="characters" maxlength="250" aria-describedby="aviso-nombre" required><small id="aviso-nombre" class="reserva-validacion" aria-live="polite"></small></div>
             <div class="reserva-field"><label for="tipo_documento">Tipo de documento <span>*</span></label><select id="tipo_documento" name="tipo_documento" required><option value="" selected disabled>Selecciona tu documento</option><option>Cédula ciudadanía</option><option>Tarjeta identidad</option><option>Cédula extranjería</option><option>Pasaporte</option><option>PPT</option></select></div>
             <div class="reserva-field"><label for="documento">Número de documento <span>*</span></label><input id="documento" name="documento" type="text" maxlength="30" placeholder="Número de identificación" required></div>
             <div class="reserva-field"><label for="celular">Celular <span>*</span></label><input id="celular" name="celular" type="tel" inputmode="tel" autocomplete="tel" maxlength="25" placeholder="Número de contacto" required></div>
             <div class="reserva-field"><label for="correo">Correo electrónico <span>*</span></label><input id="correo" name="correo" type="email" placeholder="ejemplo@correo.com" autocomplete="email" required></div>
-            <div class="reserva-field"><label for="fecha_nacimiento">Fecha de nacimiento <span>*</span></label><input id="fecha_nacimiento" name="fecha_nacimiento" type="date" aria-describedby="ayuda-edad" required><small id="ayuda-edad">Si eres menor de 18 años, realiza el trámite con tu representante legal directamente con la autoescuela.</small></div>
-            <div class="reserva-field"><label for="sabe_leer">¿Sabes leer y escribir? <span>*</span></label><select id="sabe_leer" name="sabe_leer" required><option value="" selected disabled>Selecciona una opción</option><option>Sí</option><option>No</option></select></div>
+            <div class="reserva-field"><label for="fecha_nacimiento">Fecha de nacimiento <span>*</span></label><input id="fecha_nacimiento" name="fecha_nacimiento" type="date" aria-describedby="ayuda-edad aviso-edad" max="{{ hoy_colombia }}" required><small id="ayuda-edad">Edad mínima de la categoría: {{ edad_minima }} años. Inscripción en línea: desde los 18 años.</small><small id="aviso-edad" class="reserva-validacion" aria-live="polite"></small></div>
+            <div class="reserva-field"><label for="sabe_leer">¿Sabes leer y escribir? <span>*</span></label><select id="sabe_leer" name="sabe_leer" aria-describedby="aviso-lectura" required><option value="" selected disabled>Selecciona una opción</option><option>Sí</option><option>No</option></select><small id="aviso-lectura" class="reserva-validacion" aria-live="polite"></small></div>
             {% if curso and "C2" in curso %}
             <div class="reserva-field full"><label for="tiene_c1">🚛 ¿Actualmente tienes licencia C1?</label><select id="tiene_c1" name="tiene_c1"><option>Seleccione</option><option>Sí</option><option>No</option></select><small>Para la categoría C2 se requiere contar previamente con C1.</small></div>
             {% endif %}
@@ -71,8 +71,12 @@
           <div class="reserva-panel-heading"><div class="reserva-icon">💳</div><div><h2 id="titulo-paso2" tabindex="-1">Pago y comprobante</h2><p>Selecciona cómo deseas continuar con tu inscripción.</p></div></div>
           <div class="reserva-field"><label for="tipo_pago">Tipo de pago</label><select id="tipo_pago" name="tipo_pago"><option>Separar cupo mínimo ($200.000)</option><option>Pagar curso completo ({{ "$" ~ precio_formateado if precio_formateado != "Por confirmar" else precio_formateado }})</option></select></div>
           <div class="reserva-bank"><div class="reserva-bank-title">🏦 <strong>Datos para realizar el pago</strong></div><div class="reserva-bank-grid"><div><small>Banco</small><strong>Bancolombia</strong></div><div><small>Tipo de cuenta</small><strong>Ahorros</strong></div><div><small>Número de cuenta</small><strong>43800000522</strong></div><div><small>Titular</small><strong>Autoescuela SUROESTE</strong></div><div><small>NIT</small><strong>901347011-1</strong></div></div><button type="button" class="reserva-copy" id="copiarCuenta">📋 Copiar número de cuenta</button></div>
-          <div class="reserva-field reserva-upload"><label for="comprobante">📎 Adjuntar comprobante de pago</label><input id="comprobante" name="comprobante" type="file" accept="image/*,.pdf" disabled aria-describedby="ayuda-comprobante"><small id="ayuda-comprobante">La carga de archivos aún no está habilitada. Envía el comprobante por WhatsApp mediante el enlace de abajo.</small></div>
-          <div class="reserva-note"><strong>¿Pagaste desde un corresponsal u otra entidad?</strong><p>Envía el comprobante por WhatsApp para que la autoescuela pueda verificar tu pago.</p><a href="https://wa.me/573113416655" target="_blank" rel="noopener noreferrer" class="reserva-whatsapp">💬 Enviar por WhatsApp</a></div>
+          <div class="reserva-field reserva-upload">
+            <label for="comprobante">Adjuntar comprobante de pago (opcional)</label>
+            <input id="comprobante" name="comprobante" type="file" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" aria-describedby="ayuda-comprobante">
+            <small id="ayuda-comprobante">JPG, PNG o WEBP. Máximo 3 MB y 12 megapíxeles. Procura que los datos del pago sean legibles. Adjuntar una imagen no confirma el pago.</small>
+          </div>
+          <div class="reserva-note"><strong>¿Prefieres enviar el comprobante por WhatsApp?</strong><p>También puedes utilizar este canal para que la autoescuela verifique tu pago.</p><a href="https://wa.me/573113416655" target="_blank" rel="noopener noreferrer" class="reserva-whatsapp">Enviar por WhatsApp</a></div>
           <div class="reserva-panel-footer"><button type="button" class="reserva-secondary" id="volverBtn">← Volver a mis datos</button><button type="submit" class="reserva-button" id="enviarBtn">✓ Finalizar proceso</button></div>
         </div>
       </form>
@@ -85,86 +89,6 @@
   <footer class="reserva-footer">© Autoescuela SUROESTE · Andes, Antioquia</footer>
   </div>
   {% include "accesibilidad.html" %}
-  <script>
-    (function () {
-      const form = document.getElementById('formReserva');
-      const paso1 = document.getElementById('paso1');
-      const paso2 = document.getElementById('paso2');
-      const indicador1 = document.getElementById('indicador-1');
-      const indicador2 = document.getElementById('indicador-2');
-      const nacimiento = document.getElementById('fecha_nacimiento');
-      const sabeLeer = document.getElementById('sabe_leer');
-      const autorizaDatos = document.getElementById('autoriza_datos');
-      const continuar = document.getElementById('continuarBtn');
-      const enviar = document.getElementById('enviarBtn');
-      const area = document.getElementById('reserva-scroll-area');
-      function mostrarPaso(numero, enfocar = true) {
-        const segundo = numero === 2;
-        paso1.hidden = segundo;
-        paso2.hidden = !segundo;
-        indicador1.classList.toggle('active', !segundo);
-        indicador2.classList.toggle('active', segundo);
-        indicador1.removeAttribute('aria-current');
-        indicador2.removeAttribute('aria-current');
-        (segundo ? indicador2 : indicador1).setAttribute('aria-current', 'step');
-        if (enfocar) {
-          const comportamiento = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
-          if (window.matchMedia('(max-width: 600px)').matches) area.scrollTo({top: 0, behavior: comportamiento});
-          else window.scrollTo({top: 0, behavior: comportamiento});
-          document.getElementById(segundo ? 'titulo-paso2' : 'titulo-paso1').focus({preventScroll: true});
-        }
-      }
-      function validarPrimeraEtapa() {
-        autorizaDatos.setCustomValidity(autorizaDatos.checked ? '' : 'Debes autorizar el tratamiento de datos para continuar con la solicitud.');
-        for (const campo of paso1.querySelectorAll('input, select')) {
-          if (!campo.checkValidity()) {
-            mostrarPaso(1, false);
-            campo.focus();
-            campo.reportValidity();
-            return false;
-          }
-        }
-        return true;
-      }
-      // Gestionar la validación desde JS para poder mostrar primero la etapa oculta.
-      form.noValidate = true;
-      // Calcula el límite de edad con fecha local y evita desbordes de fin de mes.
-      const hoy = new Date();
-      const limite = new Date(hoy.getFullYear() - 18, hoy.getMonth(), hoy.getDate());
-      if (limite.getMonth() !== hoy.getMonth()) {
-        limite.setDate(0);
-      }
-      const iso = [limite.getFullYear(), String(limite.getMonth() + 1).padStart(2, '0'), String(limite.getDate()).padStart(2, '0')].join('-');
-      nacimiento.max = iso;
-      const avisoLectura = 'Lo sentimos. Para iniciar el proceso de formación en conducción es necesario saber leer y escribir, ya que durante el curso se deben comprender señales de tránsito, normas viales y contenidos teóricos obligatorios.';
-      function validarLectura() {
-        sabeLeer.setCustomValidity(sabeLeer.value === 'No' ? avisoLectura : '');
-      }
-      sabeLeer.addEventListener('change', validarLectura);
-      autorizaDatos.addEventListener('change', function () { this.setCustomValidity(''); });
-      nacimiento.addEventListener('input', function () { this.setCustomValidity(''); });
-      continuar.addEventListener('click', function () {
-        validarLectura();
-        if (validarPrimeraEtapa()) mostrarPaso(2);
-      });
-      document.getElementById('volverBtn').addEventListener('click', function () {
-        mostrarPaso(1);
-      });
-      document.getElementById('copiarCuenta').addEventListener('click', function () {
-        const texto = '43800000522';
-        if (navigator.clipboard && window.isSecureContext) {
-          navigator.clipboard.writeText(texto).then(() => { this.textContent = '✓ Cuenta copiada'; }).catch(() => { window.prompt('Copia el número de cuenta:', texto); });
-        } else { window.prompt('Copia el número de cuenta:', texto); }
-      });
-      form.addEventListener('submit', function (e) {
-        validarLectura();
-        if (!validarPrimeraEtapa()) { e.preventDefault(); return; }
-        if (paso2.hidden) { e.preventDefault(); mostrarPaso(2); return; }
-        if (!form.reportValidity()) { e.preventDefault(); return; }
-        enviar.disabled = true;
-        enviar.textContent = 'Enviando inscripción…';
-      });
-    })();
-  </script>
+  <script src="{{ url_for('static', filename='js/validacion_aspirantes.js') }}" defer></script>
 </body>
 </html>

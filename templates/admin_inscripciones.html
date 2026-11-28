@@ -197,6 +197,9 @@
               {% endfor %}
 
             </dl>
+            {% if f.comprobante == 'Adjunto' %}
+            <div class="ad-actions"><a class="ad-button ad-secondary" href="{{ url_for('descargar_comprobante', codigo=f.codigo_inscripcion) }}">Descargar comprobante</a></div>
+            {% endif %}
 
           </details>
           <div class="ad-actions"><a class="ad-button ins-danger" href="{{ url_for('mover_papelera', codigo=f.codigo_inscripcion) }}">Enviar a papelera</a></div>
