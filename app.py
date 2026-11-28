@@ -5,6 +5,8 @@ import calendar
 import os
 import secrets
 import hmac
+from werkzeug.security import generate_password_hash, check_password_hash
+import click
 import sqlite3
 import requests
 
@@ -12,6 +14,7 @@ GOOGLE_SCRIPT_URL="https://script.google.com/macros/s/AKfycbyNmE0s-1A4kTGyC428Y-
 
 app = Flask(__name__)
 app.secret_key = os.environ.get("FLASK_SECRET_KEY") or secrets.token_hex(32)
+app.config.update(SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax", SESSION_COOKIE_SECURE=os.environ.get("RENDER") == "true")
 # BASE DE DATOS
 
 def crear_bd():
@@ -379,33 +382,112 @@ def separar_cupo():
         return render_template("confirmacion.html", estado="incierto", mensaje="No recibimos una confirmación verificable del registro. Consulta con la autoescuela antes de volver a enviarlo."), 502
     return render_template("confirmacion.html", estado="ok", mensaje="Recibimos tu solicitud. La reserva queda pendiente de la verificación del pago por parte de la autoescuela.")
 
-# PANEL ADMIN
+# CREDENCIALES ADMINISTRATIVAS PERSISTENTES (PostgreSQL)
+def conectar_admin():
+    import psycopg
+    url = os.environ.get("DATABASE_URL")
+    if not url:
+        raise RuntimeError("DATABASE_URL no configurada")
+    return psycopg.connect(url, connect_timeout=5)
+
+
+@app.cli.command("inicializar-admin")
+@click.password_option("--clave", prompt="Contraseña inicial del administrador", confirmation_prompt=True)
+def inicializar_admin(clave):
+    """Crear la cuenta una sola vez; nunca sobrescribe una cuenta existente."""
+    if not 15 <= len(clave) <= 128 or not clave.strip():
+        raise click.ClickException("La contraseña debe tener entre 15 y 128 caracteres.")
+    with conectar_admin() as conexion:
+        conexion.execute("""CREATE TABLE IF NOT EXISTS admin_credenciales (
+            id INTEGER PRIMARY KEY CHECK (id = 1),
+            clave_hash TEXT NOT NULL,
+            version INTEGER NOT NULL DEFAULT 1
+        )""")
+        resultado = conexion.execute(
+            "INSERT INTO admin_credenciales (id, clave_hash) VALUES (1, %s) ON CONFLICT (id) DO NOTHING",
+            (generate_password_hash(clave),)
+        )
+        creada = resultado.rowcount == 1
+    click.echo("Cuenta inicializada." if creada else "La cuenta ya existe; no se modificó.")
+
+
+def obtener_credencial():
+    with conectar_admin() as conexion:
+        fila = conexion.execute("SELECT clave_hash, version FROM admin_credenciales WHERE id = 1").fetchone()
+    if fila is None:
+        raise RuntimeError("Cuenta administrativa sin inicializar")
+    return fila
+
+
+def sesion_admin_valida():
+    if session.get("admin") is not True:
+        return False
+    try:
+        _, version = obtener_credencial()
+    except Exception:
+        app.logger.error("Almacenamiento de credenciales no disponible")
+        abort(503, description="El servicio administrativo no está disponible temporalmente.")
+    if session.get("admin_version") != version:
+        session.clear()
+        return False
+    return True
+
+
 @app.route("/admin_login", methods=["GET", "POST"])
 def admin_login():
     if request.method == "GET":
         return render_template("admin_login.html")
-
     usuario = request.form.get("usuario", "").strip()
     clave = request.form.get("clave", "")
-    clave_configurada = os.environ.get("ADMIN_PASSWORD")
-    if not clave_configurada:
-        app.logger.error("ADMIN_PASSWORD no configurada")
-        return render_template("admin_login.html", error="El acceso administrativo no está configurado. Contacta al responsable del sistema."), 503
-
-    usuario_correcto = usuario == "admin"
-    clave_coincide = hmac.compare_digest(clave.encode("utf-8"), clave_configurada.encode("utf-8"))
-    # Diagnóstico temporal: nunca registrar credenciales ni sus derivados.
-    app.logger.warning(
-        "LOGIN DIAGNOSTICO: usuario_correcto=%s, variable_configurada=True, clave_coincide=%s, campos_presentes=%s",
-        usuario_correcto, clave_coincide,
-        "usuario" in request.form and "clave" in request.form
-    )
-    if usuario_correcto and clave_coincide:
+    try:
+        clave_hash, version = obtener_credencial()
+    except Exception:
+        app.logger.error("Almacenamiento de credenciales no disponible")
+        return render_template("admin_login.html", error="El acceso administrativo no está disponible temporalmente."), 503
+    if usuario == "admin" and len(clave) <= 128 and check_password_hash(clave_hash, clave):
         session.clear()
         session["admin"] = True
+        session["admin_version"] = version
         return redirect(url_for("admin"))
+    return render_template("admin_login.html", error="Usuario o contraseña incorrectos."), 401
 
-    return render_template("admin_login.html", error="Usuario o contraseña incorrectos. Verifica tus credenciales e inténtalo nuevamente."), 401
+
+@app.route("/admin/cambiar-clave", methods=["GET", "POST"])
+def cambiar_clave():
+    if not sesion_admin_valida():
+        return redirect(url_for("admin_login"))
+    if request.method == "GET":
+        session["csrf_clave"] = secrets.token_urlsafe(32)
+        return render_template("cambiar_clave.html", csrf_token=session["csrf_clave"])
+    token = session.get("csrf_clave", "")
+    recibido = request.form.get("csrf_token", "")
+    if not token or not hmac.compare_digest(token.encode(), recibido.encode()):
+        abort(400, description="Formulario vencido. Vuelve a abrir Seguridad.")
+    def error(mensaje, codigo=400):
+        return render_template("cambiar_clave.html", csrf_token=token, error=mensaje), codigo
+    actual = request.form.get("actual", "")
+    nueva = request.form.get("nueva", "")
+    confirmar = request.form.get("confirmar", "")
+    if not 15 <= len(nueva) <= 128 or not nueva.strip():
+        return error("Usa entre 15 y 128 caracteres para la nueva contraseña.")
+    if nueva != confirmar:
+        return error("Las nuevas contraseñas no coinciden.")
+    if actual == nueva:
+        return error("La nueva contraseña debe ser diferente de la actual.")
+    try:
+        with conectar_admin() as conexion:
+            fila = conexion.execute("SELECT clave_hash, version FROM admin_credenciales WHERE id = 1 FOR UPDATE").fetchone()
+            if fila is None or fila[1] != session.get("admin_version"):
+                session.clear()
+                return redirect(url_for("admin_login"))
+            if len(actual) > 128 or not check_password_hash(fila[0], actual):
+                return error("La contraseña actual no es correcta.", 401)
+            conexion.execute("UPDATE admin_credenciales SET clave_hash = %s, version = version + 1 WHERE id = 1", (generate_password_hash(nueva),))
+    except Exception:
+        app.logger.error("No se pudo actualizar la credencial administrativa")
+        return error("No se pudo confirmar el cambio. Intenta iniciar sesión antes de repetirlo.", 503)
+    session.clear()
+    return redirect(url_for("admin_login", clave_actualizada=1))
 
 
 # PANEL ADMIN
@@ -416,7 +498,7 @@ def admin_login():
 )
 def admin():
 
-    if session.get("admin") is not True:
+    if not sesion_admin_valida():
 
         return redirect(
             url_for("admin_login")
@@ -482,7 +564,7 @@ def logout():
 # ==================================================
 @app.after_request
 def integrar_accesibilidad_global(respuesta):
-    if request.endpoint in {"admin_login", "admin", "logout"}:
+    if request.endpoint in {"admin_login", "admin", "logout", "cambiar_clave"}:
         respuesta.headers["Cache-Control"] = "no-store"
     # No modificar archivos estáticos, redirecciones ni respuestas no HTML.
     if (respuesta.mimetype != "text/html" or respuesta.is_streamed
