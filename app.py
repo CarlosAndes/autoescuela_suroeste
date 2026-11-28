@@ -1,4 +1,4 @@
-from flask import Flask, render_template, request, session, redirect, url_for, abort, g
+from flask import Flask, render_template, request, session, redirect, url_for, abort, g, flash
 import re
 from datetime import date, datetime, timezone
 import calendar
@@ -843,7 +843,68 @@ def verificar_inscripciones():
         abort(503, description="No se pudo confirmar el inventario. No se ha restaurado ni modificado ningún registro.")
     return render_template("admin_verificacion.html", total=len(activos), presentes=presentes,
         faltantes=faltantes, anomalos=anomalos, sin_codigo=sin_codigo, invalidos=invalidos,
-        huerfanos=huerfanos, eliminados_en_sheets=eliminados_en_sheets)
+        huerfanos=huerfanos, eliminados_en_sheets=eliminados_en_sheets, csrf_token=token)
+
+
+# RESTAURACION ADMINISTRATIVA INDIVIDUAL
+@app.post("/admin/inscripciones/restaurar")
+def restaurar_inscripcion():
+    if not sesion_admin_valida():
+        return redirect(url_for("admin_login"))
+    token = session.get("csrf_inscripciones", "")
+    if not token or not hmac.compare_digest(token.encode(), request.form.get("csrf_token", "").encode()):
+        abort(400, description="Formulario inválido o vencido.")
+    if request.form.get("confirmar") != "si":
+        abort(400, description="Debes confirmar la restauración.")
+    from uuid import UUID
+    from psycopg.rows import dict_row
+    try:
+        codigo = str(UUID(request.form.get("codigo_inscripcion", "")))
+    except ValueError:
+        abort(400, description="Identificador inválido.")
+    clave = os.environ.get("APPS_SCRIPT_SECRET", "")
+    if not re.fullmatch(r"[0-9a-f]{64}", clave) or not re.fullmatch(r"https://script\.google\.com/macros/s/[A-Za-z0-9_-]+/exec", GOOGLE_SCRIPT_URL):
+        abort(503, description="Integración con Sheets no configurada.")
+    mensaje = "No se pudo confirmar la restauración. Verifica nuevamente antes de repetir."
+    etapa = "consulta_neon"
+    respuesta = None
+    try:
+        with conectar_admin() as conexion:
+            with conexion.cursor(row_factory=dict_row) as cursor:
+                f = cursor.execute("""SELECT codigo_inscripcion, nombre, tipo_documento, documento, celular, correo,
+                    fecha_nacimiento, sabe_leer, curso, tiene_c1, tipo_pago, comprobante, autoriza_datos,
+                    version_politica, fecha_autorizacion, fecha_inscripcion
+                    FROM inscripciones WHERE codigo_inscripcion=%s AND eliminado_en IS NULL FOR UPDATE""", (codigo,)).fetchone()
+                if f is None:
+                    mensaje = "La inscripción no existe o fue eliminada en Neon. No se restauró."
+                elif f["autoriza_datos"] is not True:
+                    mensaje = "La inscripción no tiene autorización registrada. Requiere revisión."
+                else:
+                    etapa = "serializacion"
+                    datos = {k: (v.astimezone(timezone.utc).isoformat() if isinstance(v, datetime) else str(v) if isinstance(v, (date, UUID)) else v) for k,v in f.items()}
+                    datos.update(accion="restaurar", api_secret=clave)
+                    etapa = "peticion_apps_script"
+                    respuesta = requests.post(GOOGLE_SCRIPT_URL, json=datos, timeout=(5, 20))
+                    respuesta.raise_for_status()
+                    etapa = "respuesta_apps_script"
+                    resultado = respuesta.json()
+                    codigos_permitidos = {"INVALID_COLUMNS", "INVALID_CODE", "INVALID_FIELDS", "CODE_ALREADY_EXISTS", "REVIEW_REQUIRED", "CODE_CELL_OCCUPIED", "INVALID_ACTION", "UNAUTHORIZED", "PROCESSING_ERROR", "INVALID_REQUEST"}
+                    codigo_error = resultado.get("code") if isinstance(resultado, dict) else None
+                    codigo_seguro = codigo_error if isinstance(codigo_error, str) and codigo_error in codigos_permitidos else "SIN_CODIGO_RECONOCIDO"
+                    app.logger.warning("RESTAURACION_DIAGNOSTICO http=%s success=%s codigo=%s", respuesta.status_code, isinstance(resultado, dict) and resultado.get("success") is True, codigo_seguro)
+                    if isinstance(resultado, dict) and resultado.get("success") is True and resultado.get("accion") == "restaurar" and resultado.get("codigo_inscripcion") == codigo:
+                        etapa = "actualizacion_neon"
+                        cursor.execute("UPDATE inscripciones SET estado_sincronizacion='SINCRONIZADA', fecha_sincronizacion=NOW() WHERE codigo_inscripcion=%s", (codigo,))
+                        mensaje = "Inscripción restaurada en Google Sheets."
+                    elif isinstance(resultado, dict) and resultado.get("code") == "CODE_ALREADY_EXISTS":
+                        mensaje = "El código ya existe en Sheets. No se creó otra fila. Revisa el inventario."
+                    elif isinstance(resultado, dict) and resultado.get("code") == "REVIEW_REQUIRED":
+                        mensaje = "Existe una posible coincidencia en Sheets. No se restauró para evitar duplicados. Revisa la fila manualmente."
+    except Exception as exc:
+        app.logger.warning("RESTAURACION_DIAGNOSTICO etapa=%s tipo=%s http=%s", etapa, type(exc).__name__, respuesta.status_code if respuesta is not None else "sin respuesta")
+        mensaje = "No se pudo confirmar la restauración. Verifica nuevamente antes de repetir."
+    flash(mensaje, "restauracion")
+    return verificar_inscripciones()
 
 
 @app.route("/logout")
@@ -862,7 +923,7 @@ def logout():
 # ==================================================
 @app.after_request
 def integrar_accesibilidad_global(respuesta):
-    if request.endpoint in {"admin_login", "admin", "logout", "cambiar_clave", "admin_inscripciones", "exportar_inscripciones", "verificar_inscripciones"}:
+    if request.endpoint in {"admin_login", "admin", "logout", "cambiar_clave", "admin_inscripciones", "exportar_inscripciones", "verificar_inscripciones", "restaurar_inscripcion"}:
         respuesta.headers["Cache-Control"] = "no-store"
     # No modificar archivos estáticos, redirecciones ni respuestas no HTML.
     if (respuesta.mimetype != "text/html" or respuesta.is_streamed
