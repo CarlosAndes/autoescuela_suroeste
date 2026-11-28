@@ -385,9 +385,9 @@ def separar_cupo():
 # CREDENCIALES ADMINISTRATIVAS PERSISTENTES (PostgreSQL)
 def conectar_admin():
     import psycopg
-    url = os.environ.get("ADMIN_DATABASE_URL")
+    url = os.environ.get("DATABASE_URL")
     if not url:
-        raise RuntimeError("ADMIN_DATABASE_URL no configurada")
+        raise RuntimeError("DATABASE_URL no configurada")
     return psycopg.connect(url, connect_timeout=5)
 
 
