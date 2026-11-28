@@ -1,33 +1,457 @@
+
 <!DOCTYPE html>
-<html lang="es"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>Inscripciones | Autoescuela SUROESTE</title>
-<link rel="stylesheet" href="{{ url_for('static', filename='css/admin_panel.css') }}">
-<link rel="stylesheet" href="{{ url_for('static', filename='css/admin_inscripciones.css') }}"></head>
-<body class="ad-body"><a class="ad-skip" href="#ad-main">Saltar al contenido</a><div class="ad-layout">
-<aside class="ad-sidebar"><div class="ad-brand"><img src="{{ url_for('static', filename='img/logo.jpg') }}" alt="" width="48" height="48"><div><strong>Autoescuela SUROESTE</strong><span>Administración</span></div></div>
-<nav class="ad-nav" aria-label="Navegación administrativa"><span class="ad-nav-label">GESTIÓN</span><a href="{{ url_for('admin') }}">Resumen y precios</a><a href="{{ url_for('admin_inscripciones') }}" aria-current="page">Inscripciones guardadas</a><a href="{{ url_for('cambiar_clave') }}">Seguridad y contraseña</a><a class="ad-logout" href="{{ url_for('logout') }}">Cerrar sesión</a></nav></aside>
-<main id="ad-main" class="ad-main" tabindex="-1"><header class="ad-top"><div><p class="ad-eyebrow">RESPALDO DE SOLICITUDES</p><h1>Inscripciones guardadas</h1><p class="ad-muted">Registros conservados en PostgreSQL. Acceso administrativo exclusivo.</p></div></header>
-<div class="ad-stats"><article class="ad-stat ad-stat-total"><p>Total en Neon</p><strong>{{ resumen.total }}</strong></article><article class="ad-stat"><p>Sincronizadas</p><strong>{{ resumen.sincronizadas }}</strong></article><article class="ad-stat"><p>Sin confirmación de copia</p><strong>{{ resumen.pendientes }}</strong></article></div>
-<section class="ad-panel"><h2>Consultar solicitudes</h2><p class="ad-muted">Las inscripciones históricas de Sheets aún no se han migrado. El estado sincronizado no garantiza que la fila siga existiendo actualmente.</p>
-<form method="post" action="{{ url_for('admin_inscripciones') }}" class="ins-form"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><div class="ins-filters"><label>Nombre o documento<input name="buscar" maxlength="250" value="{{ filtros.buscar }}" autocomplete="off"></label>
-{% for clave, titulo, opciones in [('curso','Categoría',cursos),('estado','Estado de solicitud',estados),('sincronizacion','Sincronización',sincronizaciones)] %}<label>{{ titulo }}<select name="{{ clave }}"><option value="">Todos</option>{% for op in opciones %}<option value="{{ op }}" {% if filtros[clave] == op %}selected{% endif %}>{{ op }}</option>{% endfor %}</select></label>{% endfor %}</div>
-<div class="ad-actions"><a class="ad-button ad-secondary" href="{{ url_for('admin_inscripciones') }}">Limpiar filtros</a><button class="ad-button ad-primary" type="submit" name="pagina" value="1">Buscar</button></div>
-<p role="status">{{ total }} resultados · Página {{ pagina }} de {{ paginas }}</p>
-{% for f in filas %}<article class="ins-record"><div class="ins-title"><div><h3>{{ f.nombre }}</h3><p class="ad-muted">#{{ f.id }} · {{ f.curso }} · {{ f.fecha_inscripcion.strftime('%d/%m/%Y %H:%M') }}</p></div><span class="ins-status">{{ f.estado_sincronizacion }}</span></div><details><summary>Ver información de la solicitud</summary><dl class="ins-details">
-{% for label, valor in [('Código de inscripción',f.codigo_inscripcion),('Tipo de documento',f.tipo_documento),('Documento',f.documento),('Celular',f.celular),('Correo',f.correo),('Nacimiento',f.fecha_nacimiento),('Sabe leer',f.sabe_leer),('Licencia C1',f.tiene_c1),('Valor del curso (COP)', '{:,}'.format(f.valor_curso).replace(',', '.')),('Tipo de pago',f.tipo_pago),('Comprobante',f.comprobante),('Estado',f.estado),('Autorización','Sí' if f.autoriza_datos else 'No'),('Versión de política',f.version_politica),('Fecha de autorización',f.fecha_autorizacion)] %}<div><dt>{{ label }}</dt><dd>{{ valor }}</dd></div>{% endfor %}</dl></details></article>{% else %}<p>No se encontraron inscripciones con estos filtros.</p>{% endfor %}
-<div class="ad-actions">{% if pagina > 1 %}<button class="ad-button ad-secondary" name="pagina" value="{{ pagina-1 }}">Anterior</button>{% endif %}{% if pagina < paginas %}<button class="ad-button ad-primary" name="pagina" value="{{ pagina+1 }}">Siguiente</button>{% endif %}</div></form></section><section class="ad-panel ins-backups" aria-labelledby="ins-backup-title">
-<h2 id="ins-backup-title">Exportación y copias de seguridad</h2>
-<p class="ad-muted">Información personal de uso restringido. Guarda los archivos en almacenamiento cifrado y autorizado; no los subas a GitHub.</p>
-<div class="ins-backup-grid">
-<form method="post" action="{{ url_for('exportar_inscripciones') }}" class="ins-backup-card">
-<input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="formato" value="xlsx">
-<h3><i class="fa-solid fa-file-excel" aria-hidden="true"></i> Exportar a Excel</h3>
-<p class="ad-muted">Registros activos. Deja ambas fechas vacías para exportar todos. Fechas de Colombia, inclusive.</p>
-<div class="ins-filters"><label>Desde<input type="date" name="desde"></label><label>Hasta<input type="date" name="hasta"></label></div>
-<button class="ad-button ad-primary" type="submit">Descargar Excel</button></form>
-<form method="post" action="{{ url_for('exportar_inscripciones') }}" class="ins-backup-card">
-<input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="formato" value="json">
-<h3><i class="fa-solid fa-database" aria-hidden="true"></i> Respaldo de inscripciones</h3>
-<p class="ad-muted">Copia JSON de todos los registros de Neon, incluidos los eliminados lógicamente, con identificadores y fechas originales. No incluye credenciales ni registros históricos aún no migrados.</p>
-<button class="ad-button ad-primary" type="submit">Descargar respaldo JSON</button></form>
-</div><p class="ad-help">La descarga no está cifrada y no restaura datos automáticamente. Máximo 20.000 registros por archivo.</p></section>
-<footer class="ad-footer">Autoescuela SUROESTE · Información de uso restringido</footer></main></div></body></html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Inscripciones | Autoescuela SUROESTE</title>
+
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/admin_panel.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/admin_inscripciones.css') }}">
+</head>
+
+<body class="ad-body">
+
+<a class="ad-skip" href="#ad-main">Saltar al contenido</a>
+
+<div class="ad-layout">
+
+  <!-- MENU LATERAL -->
+  <aside class="ad-sidebar">
+
+    <div class="ad-brand">
+      <img src="{{ url_for('static', filename='img/logo.jpg') }}"
+           alt="" width="48" height="48">
+
+      <div>
+        <strong>Autoescuela SUROESTE</strong>
+        <span>Administración</span>
+      </div>
+    </div>
+
+    <nav class="ad-nav" aria-label="Navegación administrativa">
+
+      <span class="ad-nav-label">GESTIÓN</span>
+
+      <a href="{{ url_for('admin') }}">
+        <i class="fa-solid fa-chart-pie" aria-hidden="true"></i>
+        Resumen y precios
+      </a>
+
+      <a href="{{ url_for('admin_inscripciones') }}" aria-current="page">
+        <i class="fa-solid fa-database" aria-hidden="true"></i>
+        Inscripciones guardadas
+      </a>
+
+      <a href="#verificacion">
+        <i class="fa-solid fa-arrows-rotate" aria-hidden="true"></i>
+        Verificar sincronización
+      </a>
+
+      <a href="#respaldos">
+        <i class="fa-solid fa-file-export" aria-hidden="true"></i>
+        Copias de seguridad
+      </a>
+
+      <a href="{{ url_for('cambiar_clave') }}">
+        <i class="fa-solid fa-shield-halved" aria-hidden="true"></i>
+        Seguridad y contraseña
+      </a>
+
+      <a class="ad-logout" href="{{ url_for('logout') }}">
+        <i class="fa-solid fa-arrow-right-from-bracket" aria-hidden="true"></i>
+        Cerrar sesión
+      </a>
+
+    </nav>
+
+  </aside>
+
+  <!-- CONTENIDO PRINCIPAL -->
+  <main id="ad-main" class="ad-main" tabindex="-1">
+
+    <header class="ad-top">
+      <div>
+        <p class="ad-eyebrow">RESPALDO DE SOLICITUDES</p>
+        <h1>Inscripciones guardadas</h1>
+        <p class="ad-muted">
+          Registros conservados en PostgreSQL.
+          Acceso administrativo exclusivo.
+        </p>
+      </div>
+    </header>
+
+    <!-- INDICADORES -->
+    <div class="ad-stats">
+
+      <article class="ad-stat ad-stat-total">
+        <i class="fa-solid fa-database" aria-hidden="true"></i>
+        <p>Total en Neon</p>
+        <strong>{{ resumen.total }}</strong>
+      </article>
+
+      <article class="ad-stat">
+        <i class="fa-solid fa-circle-check" aria-hidden="true"></i>
+        <p>Sincronizadas</p>
+        <strong>{{ resumen.sincronizadas }}</strong>
+      </article>
+
+      <article class="ad-stat">
+        <i class="fa-solid fa-clock" aria-hidden="true"></i>
+        <p>Sin confirmación de copia</p>
+        <strong>{{ resumen.pendientes }}</strong>
+      </article>
+
+    </div>
+
+    <!-- VERIFICACION DE SINCRONIZACION -->
+    <section id="verificacion"
+             class="ad-panel"
+             aria-labelledby="verificar-title">
+
+      <h2 id="verificar-title">
+        Verificación y recuperación
+      </h2>
+
+      <p class="ad-muted">
+        Comprueba que las inscripciones almacenadas en
+        PostgreSQL también existan en Google Sheets.
+      </p>
+
+      <div class="ins-backup-grid">
+
+        <form method="POST"
+              action="{{ url_for('verificar_inscripciones') }}"
+              class="ins-backup-card">
+
+          <input type="hidden"
+                 name="csrf_token"
+                 value="{{ csrf_token }}">
+
+          <h3>
+            <i class="fa-solid fa-arrows-rotate"
+               aria-hidden="true"></i>
+            Verificar sincronización
+          </h3>
+
+          <p class="ad-muted">
+            Detecta códigos faltantes y posibles duplicados
+            en Google Sheets.
+          </p>
+
+          <p class="ad-help">
+            Esta operación únicamente consulta la información.
+            No modifica, elimina ni restaura registros.
+          </p>
+
+          <button type="submit"
+                  class="ad-button ad-primary">
+            <i class="fa-solid fa-magnifying-glass"
+               aria-hidden="true"></i>
+            Verificar sincronización
+          </button>
+
+        </form>
+
+      </div>
+
+    </section>
+
+    <!-- CONSULTA DE INSCRIPCIONES -->
+    <section class="ad-panel">
+
+      <h2>Consultar solicitudes</h2>
+
+      <p class="ad-muted">
+        Las inscripciones históricas de Sheets aún no se han
+        migrado. El estado sincronizado no garantiza que la
+        fila siga existiendo actualmente.
+      </p>
+
+      <form method="POST"
+            action="{{ url_for('admin_inscripciones') }}"
+            class="ins-form">
+
+        <input type="hidden"
+               name="csrf_token"
+               value="{{ csrf_token }}">
+
+        <div class="ins-filters">
+
+          <label>
+            Nombre o documento
+
+            <input type="text"
+                   name="buscar"
+                   maxlength="250"
+                   value="{{ filtros.buscar }}"
+                   autocomplete="off">
+          </label>
+
+          {% for clave, titulo, opciones in [
+            ('curso', 'Categoría', cursos),
+            ('estado', 'Estado de solicitud', estados),
+            ('sincronizacion', 'Sincronización', sincronizaciones)
+          ] %}
+
+          <label>
+            {{ titulo }}
+
+            <select name="{{ clave }}">
+
+              <option value="">Todos</option>
+
+              {% for op in opciones %}
+
+              <option value="{{ op }}"
+                {% if filtros[clave] == op %}selected{% endif %}>
+                {{ op }}
+              </option>
+
+              {% endfor %}
+
+            </select>
+
+          </label>
+
+          {% endfor %}
+
+        </div>
+
+        <div class="ad-actions">
+
+          <a class="ad-button ad-secondary"
+             href="{{ url_for('admin_inscripciones') }}">
+            Limpiar filtros
+          </a>
+
+          <button class="ad-button ad-primary"
+                  type="submit"
+                  name="pagina"
+                  value="1">
+            Buscar
+          </button>
+
+        </div>
+
+        <p role="status">
+          {{ total }} resultados · Página {{ pagina }} de {{ paginas }}
+        </p>
+
+        <!-- LISTADO DE REGISTROS -->
+        {% for f in filas %}
+
+        <article class="ins-record">
+
+          <div class="ins-title">
+
+            <div>
+              <h3>{{ f.nombre }}</h3>
+
+              <p class="ad-muted">
+                #{{ f.id }} · {{ f.curso }} ·
+                {{ f.fecha_inscripcion.strftime('%d/%m/%Y %H:%M') }}
+              </p>
+            </div>
+
+            <span class="ins-status">
+              {{ f.estado_sincronizacion }}
+            </span>
+
+          </div>
+
+          <details>
+
+            <summary>
+              Ver información de la solicitud
+            </summary>
+
+            <dl class="ins-details">
+
+              {% for label, valor in [
+                ('Código de inscripción', f.codigo_inscripcion),
+                ('Tipo de documento', f.tipo_documento),
+                ('Documento', f.documento),
+                ('Celular', f.celular),
+                ('Correo', f.correo),
+                ('Nacimiento', f.fecha_nacimiento),
+                ('Sabe leer', f.sabe_leer),
+                ('Licencia C1', f.tiene_c1),
+                ('Valor del curso (COP)', '{:,}'.format(f.valor_curso).replace(',', '.')),
+                ('Tipo de pago', f.tipo_pago),
+                ('Comprobante', f.comprobante),
+                ('Estado', f.estado),
+                ('Autorización', 'Sí' if f.autoriza_datos else 'No'),
+                ('Versión de política', f.version_politica),
+                ('Fecha de autorización', f.fecha_autorizacion)
+              ] %}
+
+              <div>
+                <dt>{{ label }}</dt>
+                <dd>{{ valor }}</dd>
+              </div>
+
+              {% endfor %}
+
+            </dl>
+
+          </details>
+
+        </article>
+
+        {% else %}
+
+        <p>No se encontraron inscripciones con estos filtros.</p>
+
+        {% endfor %}
+
+        <!-- PAGINACION -->
+        <div class="ad-actions">
+
+          {% if pagina > 1 %}
+
+          <button type="submit"
+                  class="ad-button ad-secondary"
+                  name="pagina"
+                  value="{{ pagina - 1 }}">
+            Anterior
+          </button>
+
+          {% endif %}
+
+          {% if pagina < paginas %}
+
+          <button type="submit"
+                  class="ad-button ad-primary"
+                  name="pagina"
+                  value="{{ pagina + 1 }}">
+            Siguiente
+          </button>
+
+          {% endif %}
+
+        </div>
+
+      </form>
+
+    </section>
+
+    <!-- EXPORTACIONES Y RESPALDOS -->
+    <section id="respaldos"
+             class="ad-panel ins-backups"
+             aria-labelledby="ins-backup-title">
+
+      <h2 id="ins-backup-title">
+        Exportación y copias de seguridad
+      </h2>
+
+      <p class="ad-muted">
+        Información personal de uso restringido.
+        Guarda los archivos en almacenamiento cifrado
+        y autorizado; no los subas a GitHub.
+      </p>
+
+      <div class="ins-backup-grid">
+
+        <!-- EXPORTAR EXCEL -->
+        <form method="POST"
+              action="{{ url_for('exportar_inscripciones') }}"
+              class="ins-backup-card">
+
+          <input type="hidden"
+                 name="csrf_token"
+                 value="{{ csrf_token }}">
+
+          <input type="hidden"
+                 name="formato"
+                 value="xlsx">
+
+          <h3>
+            <i class="fa-solid fa-file-excel"
+               aria-hidden="true"></i>
+            Exportar a Excel
+          </h3>
+
+          <p class="ad-muted">
+            Registros activos. Deja ambas fechas vacías
+            para exportar todos. Fechas de Colombia, inclusive.
+          </p>
+
+          <div class="ins-filters">
+
+            <label>
+              Desde
+              <input type="date" name="desde">
+            </label>
+
+            <label>
+              Hasta
+              <input type="date" name="hasta">
+            </label>
+
+          </div>
+
+          <button class="ad-button ad-primary"
+                  type="submit">
+            <i class="fa-solid fa-download"
+               aria-hidden="true"></i>
+            Descargar Excel
+          </button>
+
+        </form>
+
+        <!-- RESPALDO JSON -->
+        <form method="POST"
+              action="{{ url_for('exportar_inscripciones') }}"
+              class="ins-backup-card">
+
+          <input type="hidden"
+                 name="csrf_token"
+                 value="{{ csrf_token }}">
+
+          <input type="hidden"
+                 name="formato"
+                 value="json">
+
+          <h3>
+            <i class="fa-solid fa-database"
+               aria-hidden="true"></i>
+            Respaldo de inscripciones
+          </h3>
+
+          <p class="ad-muted">
+            Copia JSON de todos los registros de Neon,
+            incluidos los eliminados lógicamente, con
+            identificadores y fechas originales.
+            No incluye credenciales ni registros
+            históricos aún no migrados.
+          </p>
+
+          <button class="ad-button ad-primary"
+                  type="submit">
+            <i class="fa-solid fa-download"
+               aria-hidden="true"></i>
+            Descargar respaldo JSON
+          </button>
+
+        </form>
+
+      </div>
+
+      <p class="ad-help">
+        La descarga no está cifrada y no restaura datos
+        automáticamente. Máximo 20.000 registros por archivo.
+      </p>
+
+    </section>
+
+    <footer class="ad-footer">
+      Autoescuela SUROESTE · Información de uso restringido
+    </footer>
+
+  </main>
+
+</div>
+
+</body>
+</html>
