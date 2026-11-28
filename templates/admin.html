@@ -47,6 +47,7 @@
       {% if mensaje %}<p class="ad-notice" role="status">{{ mensaje }}</p>{% endif %}
       {% set nombres = {'A2':'Motocicleta A2','B1':'Particular B1','C1':'Servicio público C1','C2':'Vehículo pesado C2','A2+B1':'Promoción A2 + B1','A2+C1':'Promoción A2 + C1','LICENCIA':'Licencia individual','LICENCIA_PROMO':'Licencia promoción'} %}
       <form method="POST" action="{{ url_for('admin') }}" id="ad-price-form">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
         <p id="ad-price-help" class="ad-help">Edita el valor correspondiente y guarda los cambios. Los puntos separan los miles.</p>
         <table class="ad-table"><thead><tr><th scope="col">Concepto</th><th scope="col">Tarifa (COP)</th></tr></thead><tbody>
         {% for fila in datos %}

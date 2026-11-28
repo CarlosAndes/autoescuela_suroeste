@@ -1,4 +1,4 @@
-from flask import Flask, render_template, request, session, redirect, url_for, abort
+from flask import Flask, render_template, request, session, redirect, url_for, abort, g
 import re
 from datetime import date
 import calendar
@@ -15,81 +15,71 @@ GOOGLE_SCRIPT_URL="https://script.google.com/macros/s/AKfycbyNmE0s-1A4kTGyC428Y-
 app = Flask(__name__)
 app.secret_key = os.environ.get("FLASK_SECRET_KEY") or secrets.token_hex(32)
 app.config.update(SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax", SESSION_COOKIE_SECURE=os.environ.get("RENDER") == "true")
-# BASE DE DATOS
-
-def crear_bd():
-
-    conexion=sqlite3.connect("ventas.db")
-    cursor=conexion.cursor()
-
-    cursor.execute("""
-
-    CREATE TABLE IF NOT EXISTS configuracion(
-
-    curso TEXT,
-    precio TEXT
-
-    )
-
-    """)
-
-    cursor.execute(
-
-    "SELECT * FROM configuracion"
-
-    )
-
-    datos=cursor.fetchall()
-
-    if len(datos)==0:
-
-        cursos=[
-
-            ("A2","1140000"),
-            ("B1","1440000"),
-            ("C1","1670000"),
-            ("C2","1580000"),
-            ("A2+B1","2290000"),
-            ("A2+C1","2490000"),
-            ("LICENCIA","110000"),
-            ("LICENCIA_PROMO","190000")
-
-        ]
-
-        cursor.executemany(
-
-        "INSERT INTO configuracion(curso,precio) VALUES(?,?)",
-
-        cursos
-
-        )
-
-        conexion.commit()
-
-    conexion.close()
+# PRECIOS PERSISTENTES EN POSTGRESQL
+CURSOS_PRECIOS = ("A2", "B1", "C1", "C2", "A2+B1", "A2+C1", "LICENCIA", "LICENCIA_PROMO")
 
 
-crear_bd()
-# OBTENER PRECIO
+def validar_precio(valor):
+    valor = str(valor).strip()
+    if not re.fullmatch(r"(?:[0-9]{1,9}|[0-9]{1,3}(?:\.[0-9]{3}){1,2})", valor):
+        raise ValueError("Todos los precios deben ser números enteros válidos.")
+    precio = int(valor.replace(".", ""))
+    if not 1 <= precio <= 999999999:
+        raise ValueError("Los precios deben ser mayores que cero y menores de mil millones.")
+    return precio
+
+
+@app.cli.command("migrar-precios")
+@click.option("--archivo", default="ventas.db", type=click.Path(exists=True, dir_okay=False), show_default=True)
+def migrar_precios(archivo):
+    """Importar los precios de SQLite sin sobrescribir los de PostgreSQL."""
+    from pathlib import Path
+    from contextlib import closing
+    try:
+        with closing(sqlite3.connect(Path(archivo).resolve().as_uri() + "?mode=ro", uri=True)) as origen:
+            filas = origen.execute("SELECT curso, precio FROM configuracion").fetchall()
+        precios = {}
+        for curso, precio in filas:
+            if curso not in CURSOS_PRECIOS or curso in precios:
+                raise ValueError("Hay cursos desconocidos o duplicados en SQLite.")
+            precios[curso] = validar_precio(precio)
+        if set(precios) != set(CURSOS_PRECIOS):
+            raise ValueError("SQLite no contiene los ocho conceptos esperados.")
+    except (sqlite3.Error, ValueError) as exc:
+        raise click.ClickException(str(exc)) from None
+    for curso in CURSOS_PRECIOS:
+        click.echo(f"{curso}: ${formato_precio(precios[curso])}")
+    click.confirm("¿Importar estos precios? Los existentes en Neon no se sobrescribirán", abort=True)
+    try:
+        with conectar_admin() as conexion:
+            conexion.execute("""CREATE TABLE IF NOT EXISTS configuracion_precios (
+                curso TEXT PRIMARY KEY,
+                precio INTEGER NOT NULL CHECK (precio BETWEEN 1 AND 999999999)
+            )""")
+            for curso in CURSOS_PRECIOS:
+                conexion.execute("INSERT INTO configuracion_precios (curso, precio) VALUES (%s, %s) ON CONFLICT (curso) DO NOTHING", (curso, precios[curso]))
+            guardados = dict(conexion.execute("SELECT curso, precio FROM configuracion_precios").fetchall())
+            if set(guardados) != set(CURSOS_PRECIOS):
+                raise ValueError("La tabla de destino contiene conceptos inesperados.")
+    except Exception:
+        raise click.ClickException("No se pudo completar la migración. Revisa la conexión y la tabla de destino.") from None
+    click.echo("Precios guardados en PostgreSQL:")
+    for curso in CURSOS_PRECIOS:
+        click.echo(f"{curso}: ${formato_precio(guardados[curso])}")
+
 
 def obtener_precio(curso):
-
-    conexion=sqlite3.connect("ventas.db")
-    cursor=conexion.cursor()
-
-    cursor.execute(
-    "SELECT precio FROM configuracion WHERE curso=?",
-    (curso,)
-    )
-
-    resultado=cursor.fetchone()
-
-    conexion.close()
-
-    if resultado:
-        return resultado[0]
-
-    return "0"
+    if "precios_cursos" not in g:
+        try:
+            with conectar_admin() as conexion:
+                precios = dict(conexion.execute("SELECT curso, precio FROM configuracion_precios").fetchall())
+            if set(precios) != set(CURSOS_PRECIOS):
+                raise ValueError("Catálogo incompleto")
+            g.precios_cursos = precios
+        except Exception:
+            app.logger.error("No se pudo consultar el catálogo de precios")
+            abort(503, description="Los precios no están disponibles temporalmente. Intenta más tarde.")
+    return str(g.precios_cursos[curso])
 
 
 def formato_precio(valor):
@@ -388,7 +378,7 @@ def conectar_admin():
     url = os.environ.get("DATABASE_URL")
     if not url:
         raise RuntimeError("DATABASE_URL no configurada")
-    return psycopg.connect(url, connect_timeout=5)
+    return psycopg.connect(url, connect_timeout=15)
 
 
 @app.cli.command("inicializar-admin")
@@ -504,22 +494,29 @@ def admin():
             url_for("admin_login")
         )
 
-    with sqlite3.connect("ventas.db") as conexion:
-        cursor = conexion.cursor()
-        if request.method == "POST":
-            cursos = cursor.execute("SELECT curso FROM configuracion").fetchall()
-            cambios = []
-            for (nombre,) in cursos:
-                valor = request.form.get(nombre, "").strip()
-                if not re.fullmatch(r"(?:[0-9]{1,9}|[0-9]{1,3}(?:\.[0-9]{3}){1,2})", valor):
-                    abort(400, description="Todos los precios deben ser números enteros válidos.")
-                precio = int(valor.replace(".", ""))
-                if precio <= 0:
-                    abort(400, description="Los precios deben ser mayores que cero.")
-                cambios.append((str(precio), nombre))
-            cursor.executemany("UPDATE configuracion SET precio=? WHERE curso=?", cambios)
-        datos = cursor.execute("SELECT curso, precio FROM configuracion").fetchall()
-    conexion.close()
+    if request.method == "POST":
+        token = session.get("csrf_precios", "")
+        recibido = request.form.get("csrf_token", "")
+        if not token or not hmac.compare_digest(token.encode("utf-8"), recibido.encode("utf-8")):
+            abort(400, description="Formulario de precios inválido o vencido. Vuelve al panel y recarga la página.")
+        try:
+            cambios = [(validar_precio(request.form.get(nombre, "")), nombre) for nombre in CURSOS_PRECIOS]
+        except ValueError as exc:
+            abort(400, description=str(exc))
+        try:
+            with conectar_admin() as conexion:
+                with conexion.cursor() as cursor:
+                    cursor.executemany("UPDATE configuracion_precios SET precio=%s WHERE curso=%s", cambios)
+                    if cursor.rowcount != len(CURSOS_PRECIOS):
+                        raise RuntimeError("Catálogo incompleto")
+        except Exception:
+            app.logger.error("No se pudo confirmar el guardado de precios")
+            abort(503, description="No se pudo confirmar el guardado. Consulta los precios antes de repetirlo.")
+        return redirect(url_for("admin"), code=303)
+
+    if not session.get("csrf_precios"):
+        session["csrf_precios"] = secrets.token_urlsafe(32)
+    datos = [(curso, obtener_precio(curso)) for curso in CURSOS_PRECIOS]
 
     dashboard = dict.fromkeys(("total", "a2", "b1", "c1", "c2", "promo"), 0)
     try:
@@ -537,6 +534,7 @@ def admin():
         "admin.html",
 
         datos=datos,
+        csrf_token=session["csrf_precios"],
 
         total=dashboard["total"],
         a2=dashboard["a2"],
