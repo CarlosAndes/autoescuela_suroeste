@@ -640,6 +640,35 @@ def integrar_accesibilidad_global(respuesta):
     return respuesta
 
 
+# ==================================================
+# CABECERAS DE SEGURIDAD HTTP
+# ==================================================
+@app.after_request
+def cabeceras_seguridad(respuesta):
+    respuesta.headers["X-Content-Type-Options"] = "nosniff"
+    respuesta.headers["X-Frame-Options"] = "DENY"
+    respuesta.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+    # Render termina TLS en su proxy; no enviar HSTS durante desarrollo local.
+    if os.environ.get("RENDER") == "true" or request.is_secure:
+        respuesta.headers["Strict-Transport-Security"] = "max-age=86400"
+
+    # Protección activa de marcos, base y formularios, sin bloquear scripts existentes.
+    respuesta.headers["Content-Security-Policy"] = (
+        "frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+    )
+    # Política candidata: solo diagnóstico en la consola del navegador.
+    # No activar esta política completa hasta revisar todas las plantillas.
+    respuesta.headers["Content-Security-Policy-Report-Only"] = (
+        "default-src 'self'; "
+        "script-src 'self'; "
+        "style-src 'self' https://cdnjs.cloudflare.com https://fonts.googleapis.com; "
+        "font-src 'self' https://cdnjs.cloudflare.com https://fonts.gstatic.com; "
+        "img-src 'self' data:; connect-src 'self'; "
+        "object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+    )
+    return respuesta
+
+
 if __name__=="__main__":
     app.run(
         debug=False
