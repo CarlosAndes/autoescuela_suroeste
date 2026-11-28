@@ -10,7 +10,7 @@ import click
 import sqlite3
 import requests
 
-GOOGLE_SCRIPT_URL="https://script.google.com/macros/s/AKfycbyNmE0s-1A4kTGyC428Y-540CtUY07bbH6Y2RzK5B7Zox8YPRqwgOVBWHpsKfovTsPg/exec"
+GOOGLE_SCRIPT_URL = os.environ.get("GOOGLE_SCRIPT_URL", "").strip()
 
 app = Flask(__name__)
 app.secret_key = os.environ.get("FLASK_SECRET_KEY") or secrets.token_hex(32)
@@ -377,6 +377,12 @@ def separar_cupo():
     )
     # Evitar que valores introducidos por el usuario se interpreten como fórmulas en Sheets.
     datos = {k: ("'" + v if v.startswith(("=", "+", "-", "@")) else v) for k, v in datos.items()}
+    clave_api = os.environ.get("APPS_SCRIPT_SECRET", "")
+    if not re.fullmatch(r"[0-9a-f]{64}", clave_api) or not re.fullmatch(r"https://script\.google\.com/macros/s/[A-Za-z0-9_-]+/exec", GOOGLE_SCRIPT_URL):
+        app.logger.error("Configuración de integración con Apps Script incompleta")
+        return render_template("confirmacion.html", estado="error", mensaje="El registro en línea no está disponible temporalmente. Contacta a la autoescuela."), 503
+    # La clave se transmite exclusivamente desde el servidor, por HTTPS.
+    datos["api_secret"] = clave_api
     try:
         respuesta = requests.post(GOOGLE_SCRIPT_URL, json=datos, timeout=(5, 20))
         respuesta.raise_for_status()
