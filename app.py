@@ -866,6 +866,7 @@ def restaurar_inscripcion():
     if not re.fullmatch(r"[0-9a-f]{64}", clave) or not re.fullmatch(r"https://script\.google\.com/macros/s/[A-Za-z0-9_-]+/exec", GOOGLE_SCRIPT_URL):
         abort(503, description="Integración con Sheets no configurada.")
     mensaje = "No se pudo confirmar la restauración. Verifica nuevamente antes de repetir."
+    estado_resultado = "no_confirmada"
     etapa = "consulta_neon"
     respuesta = None
     try:
@@ -876,8 +877,10 @@ def restaurar_inscripcion():
                     version_politica, fecha_autorizacion, fecha_inscripcion
                     FROM inscripciones WHERE codigo_inscripcion=%s AND eliminado_en IS NULL FOR UPDATE""", (codigo,)).fetchone()
                 if f is None:
+                    estado_resultado = "rechazada"
                     mensaje = "La inscripción no existe o fue eliminada en Neon. No se restauró."
                 elif f["autoriza_datos"] is not True:
+                    estado_resultado = "rechazada"
                     mensaje = "La inscripción no tiene autorización registrada. Requiere revisión."
                 else:
                     etapa = "serializacion"
@@ -895,14 +898,21 @@ def restaurar_inscripcion():
                     if isinstance(resultado, dict) and resultado.get("success") is True and resultado.get("accion") == "restaurar" and resultado.get("codigo_inscripcion") == codigo:
                         etapa = "actualizacion_neon"
                         cursor.execute("UPDATE inscripciones SET estado_sincronizacion='SINCRONIZADA', fecha_sincronizacion=NOW() WHERE codigo_inscripcion=%s", (codigo,))
+                        estado_resultado = "restaurada"
                         mensaje = "Inscripción restaurada en Google Sheets."
                     elif isinstance(resultado, dict) and resultado.get("code") == "CODE_ALREADY_EXISTS":
+                        estado_resultado = "ya_existe"
                         mensaje = "El código ya existe en Sheets. No se creó otra fila. Revisa el inventario."
                     elif isinstance(resultado, dict) and resultado.get("code") == "REVIEW_REQUIRED":
+                        estado_resultado = "revision"
                         mensaje = "Existe una posible coincidencia en Sheets. No se restauró para evitar duplicados. Revisa la fila manualmente."
     except Exception as exc:
+        estado_resultado = "no_confirmada"
         app.logger.warning("RESTAURACION_DIAGNOSTICO etapa=%s tipo=%s http=%s", etapa, type(exc).__name__, respuesta.status_code if respuesta is not None else "sin respuesta")
         mensaje = "No se pudo confirmar la restauración. Verifica nuevamente antes de repetir."
+    if request.form.get("respuesta_json") == "si":
+        from flask import jsonify
+        return jsonify(estado=estado_resultado, mensaje=mensaje, codigo_inscripcion=codigo)
     flash(mensaje, "restauracion")
     return verificar_inscripciones()
 
