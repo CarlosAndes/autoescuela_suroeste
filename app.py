@@ -417,11 +417,12 @@ def separar_cupo():
     if re.fullmatch(r"[0-9a-f]{64}", clave_api) and re.fullmatch(r"https://script\.google\.com/macros/s/[A-Za-z0-9_-]+/exec", GOOGLE_SCRIPT_URL):
         copia = {k: ("'" + v if v.startswith(("=", "+", "-", "@")) else v) for k, v in datos.items()}
         copia["api_secret"] = clave_api
+        copia["codigo_inscripcion"] = str(codigo)
         try:
             respuesta = requests.post(GOOGLE_SCRIPT_URL, json=copia, timeout=(5, 20))
             respuesta.raise_for_status()
             resultado = respuesta.json()
-            sincronizada = isinstance(resultado, dict) and resultado.get("success") is True and resultado.get("autorizacion_registrada") is True
+            sincronizada = isinstance(resultado, dict) and resultado.get("success") is True and resultado.get("autorizacion_registrada") is True and resultado.get("codigo_inscripcion") == str(codigo)
         except (requests.RequestException, ValueError):
             app.logger.warning("No se pudo verificar la copia de la inscripcion en Sheets")
     else:
@@ -685,6 +686,112 @@ def admin_inscripciones():
         pagina=pagina, paginas=paginas, total=total, csrf_token=token)
 
 
+# EXPORTACIONES ADMINISTRATIVAS (SOLO LECTURA)
+@app.post("/admin/inscripciones/exportar")
+def exportar_inscripciones():
+    if not sesion_admin_valida():
+        return redirect(url_for("admin_login"))
+    token = session.get("csrf_inscripciones", "")
+    if not token or not hmac.compare_digest(token.encode(), request.form.get("csrf_token", "").encode()):
+        abort(400, description="Formulario inválido o vencido.")
+    formato = request.form.get("formato", "")
+    if formato not in {"xlsx", "json"}:
+        abort(400, description="Formato inválido.")
+    desde = request.form.get("desde", "")
+    hasta = request.form.get("hasta", "")
+    condiciones = []
+    parametros = []
+    try:
+        inicio = date.fromisoformat(desde) if desde else None
+        fin = date.fromisoformat(hasta) if hasta else None
+        if inicio and fin and inicio > fin:
+            raise ValueError()
+        if formato == "json" and (inicio or fin):
+            raise ValueError()
+    except ValueError:
+        abort(400, description="Rango inválido. El respaldo JSON debe ser completo.")
+    if formato == "xlsx":
+        condiciones.append("eliminado_en IS NULL")
+        if inicio:
+            condiciones.append("fecha_inscripcion >= (%s::date::timestamp AT TIME ZONE 'America/Bogota')")
+            parametros.append(inicio)
+        if fin:
+            condiciones.append("fecha_inscripcion < ((%s::date + 1)::timestamp AT TIME ZONE 'America/Bogota')")
+            parametros.append(fin)
+    columnas = ("id", "codigo_inscripcion", "nombre", "tipo_documento", "documento", "celular", "correo", "fecha_nacimiento", "sabe_leer", "curso", "tiene_c1", "valor_curso", "tipo_pago", "comprobante", "autoriza_datos", "version_politica", "fecha_autorizacion", "fecha_inscripcion", "estado", "estado_sincronizacion", "fecha_sincronizacion", "eliminado_en")
+    sql = "SELECT " + ", ".join(columnas) + " FROM inscripciones"
+    if condiciones:
+        sql += " WHERE " + " AND ".join(condiciones)
+    # Límite explícito para no agotar memoria en Render Free; nunca truncar silenciosamente.
+    sql += " ORDER BY id LIMIT 20001"
+    try:
+        from psycopg.rows import dict_row
+        with conectar_admin() as conexion:
+            with conexion.cursor(row_factory=dict_row) as cursor:
+                filas = cursor.execute(sql, parametros).fetchall()
+    except Exception:
+        app.logger.error("No se pudo consultar la exportacion de inscripciones")
+        abort(503, description="No fue posible generar la exportación.")
+    if len(filas) > 20000:
+        abort(413, description="La exportación supera 20.000 registros. Usa un rango menor para Excel o solicita un respaldo de base de datos al administrador técnico.")
+    import io
+    import json
+    from uuid import UUID
+    from datetime import timedelta
+    from flask import send_file
+    bogota = timezone(timedelta(hours=-5))
+    ahora = datetime.now(timezone.utc)
+    sello = ahora.astimezone(bogota).strftime("%Y%m%d_%H%M%S")
+    def serializar(valor):
+        if isinstance(valor, (date, datetime)):
+            return valor.isoformat()
+        if isinstance(valor, UUID):
+            return str(valor)
+        raise TypeError("Tipo no serializable")
+    if formato == "json":
+        contenido = {"version_formato": 1, "tabla": "inscripciones", "generado_utc": ahora.isoformat(), "total": len(filas), "registros": filas}
+        archivo = io.BytesIO(json.dumps(contenido, ensure_ascii=False, indent=2, default=serializar).encode("utf-8"))
+        respuesta = send_file(archivo, mimetype="application/json", as_attachment=True, download_name=f"respaldo_inscripciones_{sello}.json", max_age=0)
+    else:
+        from openpyxl import Workbook
+        from openpyxl.styles import Font, PatternFill, Alignment
+        from openpyxl.utils import get_column_letter
+        from openpyxl.cell.cell import ILLEGAL_CHARACTERS_RE
+        libro = Workbook()
+        hoja = libro.active
+        hoja.title = "Inscripciones"
+        hoja.append([c.replace("_", " ").capitalize() for c in columnas])
+        for celda in hoja[1]:
+            celda.fill = PatternFill("solid", fgColor="175A46")
+            celda.font = Font(color="FFFFFF", bold=True)
+            celda.alignment = Alignment(wrap_text=True)
+        for numero, fila in enumerate(filas, 2):
+            for indice, columna in enumerate(columnas, 1):
+                valor = fila[columna]
+                if isinstance(valor, datetime):
+                    valor = valor.astimezone(bogota).isoformat(timespec="seconds")
+                elif isinstance(valor, (date, UUID)):
+                    valor = str(valor)
+                celda = hoja.cell(numero, indice)
+                if isinstance(valor, str):
+                    celda.value = ILLEGAL_CHARACTERS_RE.sub("", valor)
+                    celda.data_type = "s"  # Nunca interpretar datos de usuarios como fórmulas.
+                else:
+                    celda.value = valor
+                if columna == "valor_curso":
+                    celda.number_format = '#,##0'
+        hoja.freeze_panes = "A2"
+        hoja.auto_filter.ref = hoja.dimensions
+        for indice, columna in enumerate(columnas, 1):
+            hoja.column_dimensions[get_column_letter(indice)].width = 38 if columna in ("codigo_inscripcion", "correo", "tipo_pago", "nombre") else 27
+        archivo = io.BytesIO()
+        libro.save(archivo)
+        archivo.seek(0)
+        respuesta = send_file(archivo, mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", as_attachment=True, download_name=f"inscripciones_{sello}.xlsx", max_age=0)
+    respuesta.headers["Cache-Control"] = "no-store, private"
+    return respuesta
+
+
 @app.route("/logout")
 def logout():
 
@@ -701,7 +808,7 @@ def logout():
 # ==================================================
 @app.after_request
 def integrar_accesibilidad_global(respuesta):
-    if request.endpoint in {"admin_login", "admin", "logout", "cambiar_clave", "admin_inscripciones"}:
+    if request.endpoint in {"admin_login", "admin", "logout", "cambiar_clave", "admin_inscripciones", "exportar_inscripciones"}:
         respuesta.headers["Cache-Control"] = "no-store"
     # No modificar archivos estáticos, redirecciones ni respuestas no HTML.
     if (respuesta.mimetype != "text/html" or respuesta.is_streamed
