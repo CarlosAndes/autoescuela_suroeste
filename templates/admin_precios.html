@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Precios | Autoescuela SUROESTE</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/admin_panel.css') }}">
+</head>
+<body class="ad-body">
+<a class="ad-skip" href="#ad-main">Saltar al contenido</a>
+<div class="ad-layout">
+  {% include "componentes/menu_admin.html" %}
+  <main id="ad-main" class="ad-main" tabindex="-1">
+    <header class="ad-top"><div><p class="ad-eyebrow">GESTIÓN ADMINISTRATIVA</p><h1>Precios</h1></div></header>
+    <section id="precios" class="ad-panel ad-prices" aria-labelledby="ad-precios-title">
+      <div class="ad-heading"><div><h2 id="ad-precios-title">Administración de precios</h2><p class="ad-muted">Tarifas expresadas en pesos colombianos (COP).</p></div></div>
+      {% if error %}<p class="ad-alert" role="alert">{{ error }}</p>{% endif %}
+      {% for mensaje in get_flashed_messages(category_filter=["precios_ok"]) %}<p class="ad-notice" role="status">{{ mensaje }}</p>{% endfor %}
+      {% set nombres = {'A2':'Motocicleta A2','B1':'Particular B1','C1':'Servicio público C1','C2':'Vehículo pesado C2','A2+B1':'Promoción A2 + B1','A2+C1':'Promoción A2 + C1','LICENCIA':'Licencia individual','LICENCIA_PROMO':'Licencia promoción'} %}
+      <form method="POST" action="{{ url_for('admin_precios') }}" id="ad-price-form">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <p id="ad-price-help" class="ad-help">Los puntos separan los miles.</p>
+        <table class="ad-table"><thead><tr><th scope="col">Concepto</th><th scope="col">Tarifa (COP)</th></tr></thead><tbody>
+        {% for fila in datos %}
+          <tr><th scope="row"><label for="ad-price-{{ loop.index }}">{{ nombres.get(fila[0], fila[0]) }}</label><small>{{ fila[0] }}</small></th><td><div class="ad-input-wrap"><span aria-hidden="true">$</span><input id="ad-price-{{ loop.index }}" type="text" name="{{ fila[0] }}" value="{{ '{:,}'.format(fila[1]|int).replace(',', '.') }}" inputmode="numeric" pattern="[0-9]+(\.[0-9]{3})*" maxlength="20" required aria-describedby="ad-price-help" autocomplete="off"></div></td></tr>
+        {% endfor %}
+        </tbody></table>
+        <div class="ad-actions"><button type="reset" class="ad-button ad-secondary">Restablecer edición</button><button type="submit" class="ad-button ad-primary"><i class="fa-solid fa-floppy-disk" aria-hidden="true"></i> Guardar cambios</button></div>
+      </form>
+    </section>
+    <footer class="ad-footer">Autoescuela SUROESTE · Gestión de solicitudes y tarifas</footer>
+  </main>
+</div>
+</body>
+</html>

@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Copias de seguridad | Autoescuela SUROESTE</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='css/admin_panel.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/admin_inscripciones.css') }}">
+</head><body class="ad-body"><a class="ad-skip" href="#ad-main">Saltar al contenido</a>
+<div class="ad-layout">{% include "componentes/menu_admin.html" %}
+<main id="ad-main" class="ad-main" tabindex="-1"><header class="ad-top"><div><p class="ad-eyebrow">GESTIÓN ADMINISTRATIVA</p><h1>Copias de seguridad</h1></div></header>
+<section id="respaldos"
+             class="ad-panel ins-backups"
+             aria-labelledby="ins-backup-title">
+
+      <h2 id="ins-backup-title">
+        Exportación y copias de seguridad
+      </h2>
+
+      <p class="ad-muted">
+        Información personal de uso restringido.
+        Guarda los archivos en almacenamiento cifrado
+        y autorizado; no los subas a GitHub.
+      </p>
+
+      <div class="ins-backup-grid">
+
+        <!-- EXPORTAR EXCEL -->
+        <form method="POST"
+              action="{{ url_for('exportar_inscripciones') }}"
+              class="ins-backup-card">
+
+          <input type="hidden"
+                 name="csrf_token"
+                 value="{{ csrf_token }}">
+
+          <input type="hidden"
+                 name="formato"
+                 value="xlsx">
+
+          <h3>
+            <i class="fa-solid fa-file-excel"
+               aria-hidden="true"></i>
+            Exportar a Excel
+          </h3>
+
+          <p class="ad-muted">
+            Registros activos. Deja ambas fechas vacías
+            para exportar todos. Fechas de Colombia, inclusive.
+          </p>
+
+          <div class="ins-filters">
+
+            <label>
+              Desde
+              <input type="date" name="desde">
+            </label>
+
+            <label>
+              Hasta
+              <input type="date" name="hasta">
+            </label>
+
+          </div>
+
+          <button class="ad-button ad-primary"
+                  type="submit">
+            <i class="fa-solid fa-download"
+               aria-hidden="true"></i>
+            Descargar Excel
+          </button>
+
+        </form>
+
+        <!-- RESPALDO JSON -->
+        <form method="POST"
+              action="{{ url_for('exportar_inscripciones') }}"
+              class="ins-backup-card">
+
+          <input type="hidden"
+                 name="csrf_token"
+                 value="{{ csrf_token }}">
+
+          <input type="hidden"
+                 name="formato"
+                 value="json">
+
+          <h3>
+            <i class="fa-solid fa-database"
+               aria-hidden="true"></i>
+            Respaldo de inscripciones
+          </h3>
+
+          <p class="ad-muted">
+            Copia JSON de todos los registros de Neon,
+            incluidos los eliminados lógicamente, con
+            identificadores y fechas originales.
+            No incluye credenciales ni registros
+            históricos aún no migrados.
+          </p>
+
+          <button class="ad-button ad-primary"
+                  type="submit">
+            <i class="fa-solid fa-download"
+               aria-hidden="true"></i>
+            Descargar respaldo JSON
+          </button>
+
+        </form>
+
+      </div>
+
+      <p class="ad-help">
+        La descarga no está cifrada y no restaura datos
+        automáticamente. Máximo 20.000 registros por archivo.
+      </p>
+
+    </section>
+<footer class="ad-footer">Autoescuela SUROESTE · Uso restringido</footer></main></div></body></html>

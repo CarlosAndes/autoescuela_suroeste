@@ -17,59 +17,7 @@
 <div class="ad-layout">
 
   <!-- MENU LATERAL -->
-  <aside class="ad-sidebar">
-
-    <div class="ad-brand">
-      <img src="{{ url_for('static', filename='img/logo.jpg') }}"
-           alt="" width="48" height="48">
-
-      <div>
-        <strong>Autoescuela SUROESTE</strong>
-        <span>Administración</span>
-      </div>
-    </div>
-
-    <nav class="ad-nav" aria-label="Navegación administrativa">
-
-      <span class="ad-nav-label">GESTIÓN</span>
-
-      <a href="{{ url_for('admin') }}">
-        <i class="fa-solid fa-chart-pie" aria-hidden="true"></i>
-        Resumen y precios
-      </a>
-
-      <a href="{{ url_for('admin_inscripciones') }}" aria-current="page">
-        <i class="fa-solid fa-database" aria-hidden="true"></i>
-        Inscripciones guardadas
-      </a>
-
-      <a href="{{ url_for('admin_papelera') }}"><i class="fa-solid fa-trash" aria-hidden="true"></i> Papelera</a>
-
-      <a href="{{ url_for('admin_migracion') }}"><i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i> Migración histórica</a>
-
-      <a href="#verificacion">
-        <i class="fa-solid fa-arrows-rotate" aria-hidden="true"></i>
-        Verificar sincronización
-      </a>
-
-      <a href="#respaldos">
-        <i class="fa-solid fa-file-export" aria-hidden="true"></i>
-        Copias de seguridad
-      </a>
-
-      <a href="{{ url_for('cambiar_clave') }}">
-        <i class="fa-solid fa-shield-halved" aria-hidden="true"></i>
-        Seguridad y contraseña
-      </a>
-
-      <a class="ad-logout" href="{{ url_for('logout') }}">
-        <i class="fa-solid fa-arrow-right-from-bracket" aria-hidden="true"></i>
-        Cerrar sesión
-      </a>
-
-    </nav>
-
-  </aside>
+  {% include "componentes/menu_admin.html" %}
 
   <!-- CONTENIDO PRINCIPAL -->
   <main id="ad-main" class="ad-main" tabindex="-1">
@@ -112,57 +60,7 @@
     </div>
 
     <!-- VERIFICACION DE SINCRONIZACION -->
-    <section id="verificacion"
-             class="ad-panel"
-             aria-labelledby="verificar-title">
-
-      <h2 id="verificar-title">
-        Verificación y recuperación
-      </h2>
-
-      <p class="ad-muted">
-        Comprueba que las inscripciones almacenadas en
-        PostgreSQL también existan en Google Sheets.
-      </p>
-
-      <div class="ins-backup-grid">
-
-        <form method="POST"
-              action="{{ url_for('verificar_inscripciones') }}"
-              class="ins-backup-card">
-
-          <input type="hidden"
-                 name="csrf_token"
-                 value="{{ csrf_token }}">
-
-          <h3>
-            <i class="fa-solid fa-arrows-rotate"
-               aria-hidden="true"></i>
-            Verificar sincronización
-          </h3>
-
-          <p class="ad-muted">
-            Detecta códigos faltantes y posibles duplicados
-            en Google Sheets.
-          </p>
-
-          <p class="ad-help">
-            Esta operación únicamente consulta la información.
-            No modifica, elimina ni restaura registros.
-          </p>
-
-          <button type="submit"
-                  class="ad-button ad-primary">
-            <i class="fa-solid fa-magnifying-glass"
-               aria-hidden="true"></i>
-            Verificar sincronización
-          </button>
-
-        </form>
-
-      </div>
-
-    </section>
+    
 
     <!-- CONSULTA DE INSCRIPCIONES -->
     <section class="ad-panel">
@@ -170,9 +68,7 @@
       <h2>Consultar solicitudes</h2>
 
       <p class="ad-muted">
-        Las inscripciones históricas de Sheets aún no se han
-        migrado. El estado sincronizado no garantiza que la
-        fila siga existiendo actualmente.
+        Consulta las solicitudes activas. Verifica la copia actual desde Sincronización.
       </p>
 
       <form method="POST"
@@ -222,7 +118,7 @@
           </label>
 
           {% endfor %}
-
+<label>Registros por página<select name="por_pagina">{% for n in [5,10,20] %}<option value="{{ n }}" {% if por_pagina == n %}selected{% endif %}>{{ n }}</option>{% endfor %}</select></label>
         </div>
 
         <div class="ad-actions">
@@ -327,7 +223,10 @@
 
           {% endif %}
 
-          {% if pagina < paginas %}
+          {% for n in range([1,pagina-2]|max, [paginas,pagina+2]|min + 1) %}
+<button type="submit" name="pagina" value="{{ n }}" class="ad-button {{ 'ad-primary' if n == pagina else 'ad-secondary' }}" {% if n == pagina %}aria-current="page"{% endif %} aria-label="Página {{ n }}">{{ n }}</button>
+{% endfor %}
+{% if pagina < paginas %}
 
           <button type="submit"
                   class="ad-button ad-primary"
@@ -345,113 +244,7 @@
     </section>
 
     <!-- EXPORTACIONES Y RESPALDOS -->
-    <section id="respaldos"
-             class="ad-panel ins-backups"
-             aria-labelledby="ins-backup-title">
-
-      <h2 id="ins-backup-title">
-        Exportación y copias de seguridad
-      </h2>
-
-      <p class="ad-muted">
-        Información personal de uso restringido.
-        Guarda los archivos en almacenamiento cifrado
-        y autorizado; no los subas a GitHub.
-      </p>
-
-      <div class="ins-backup-grid">
-
-        <!-- EXPORTAR EXCEL -->
-        <form method="POST"
-              action="{{ url_for('exportar_inscripciones') }}"
-              class="ins-backup-card">
-
-          <input type="hidden"
-                 name="csrf_token"
-                 value="{{ csrf_token }}">
-
-          <input type="hidden"
-                 name="formato"
-                 value="xlsx">
-
-          <h3>
-            <i class="fa-solid fa-file-excel"
-               aria-hidden="true"></i>
-            Exportar a Excel
-          </h3>
-
-          <p class="ad-muted">
-            Registros activos. Deja ambas fechas vacías
-            para exportar todos. Fechas de Colombia, inclusive.
-          </p>
-
-          <div class="ins-filters">
-
-            <label>
-              Desde
-              <input type="date" name="desde">
-            </label>
-
-            <label>
-              Hasta
-              <input type="date" name="hasta">
-            </label>
-
-          </div>
-
-          <button class="ad-button ad-primary"
-                  type="submit">
-            <i class="fa-solid fa-download"
-               aria-hidden="true"></i>
-            Descargar Excel
-          </button>
-
-        </form>
-
-        <!-- RESPALDO JSON -->
-        <form method="POST"
-              action="{{ url_for('exportar_inscripciones') }}"
-              class="ins-backup-card">
-
-          <input type="hidden"
-                 name="csrf_token"
-                 value="{{ csrf_token }}">
-
-          <input type="hidden"
-                 name="formato"
-                 value="json">
-
-          <h3>
-            <i class="fa-solid fa-database"
-               aria-hidden="true"></i>
-            Respaldo de inscripciones
-          </h3>
-
-          <p class="ad-muted">
-            Copia JSON de todos los registros de Neon,
-            incluidos los eliminados lógicamente, con
-            identificadores y fechas originales.
-            No incluye credenciales ni registros
-            históricos aún no migrados.
-          </p>
-
-          <button class="ad-button ad-primary"
-                  type="submit">
-            <i class="fa-solid fa-download"
-               aria-hidden="true"></i>
-            Descargar respaldo JSON
-          </button>
-
-        </form>
-
-      </div>
-
-      <p class="ad-help">
-        La descarga no está cifrada y no restaura datos
-        automáticamente. Máximo 20.000 registros por archivo.
-      </p>
-
-    </section>
+    
 
     <footer class="ad-footer">
       Autoescuela SUROESTE · Información de uso restringido
