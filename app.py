@@ -380,23 +380,64 @@ def separar_cupo():
         version_politica=VERSION_POLITICA_DATOS,
         fecha_autorizacion=datetime.now(timezone.utc).isoformat(timespec="seconds"),
     )
-    # Evitar que valores introducidos por el usuario se interpreten como fórmulas en Sheets.
-    datos = {k: ("'" + v if v.startswith(("=", "+", "-", "@")) else v) for k, v in datos.items()}
-    clave_api = os.environ.get("APPS_SCRIPT_SECRET", "")
-    if not re.fullmatch(r"[0-9a-f]{64}", clave_api) or not re.fullmatch(r"https://script\.google\.com/macros/s/[A-Za-z0-9_-]+/exec", GOOGLE_SCRIPT_URL):
-        app.logger.error("Configuración de integración con Apps Script incompleta")
-        return render_template("confirmacion.html", estado="error", mensaje="El registro en línea no está disponible temporalmente. Contacta a la autoescuela."), 503
-    # La clave se transmite exclusivamente desde el servidor, por HTTPS.
-    datos["api_secret"] = clave_api
+    # Guardar primero en PostgreSQL, sin alterar los datos originales.
     try:
-        respuesta = requests.post(GOOGLE_SCRIPT_URL, json=datos, timeout=(5, 20))
-        respuesta.raise_for_status()
-        resultado = respuesta.json()
-    except (requests.RequestException, ValueError):
-        return render_template("confirmacion.html", estado="incierto", mensaje="No pudimos confirmar el registro. Consulta con la autoescuela antes de volver a enviar la solicitud."), 502
-    # Contrato explícito: Apps Script debe devolver JSON con success:true solo después de guardar.
-    if not isinstance(resultado, dict) or resultado.get("success") is not True or resultado.get("autorizacion_registrada") is not True:
-        return render_template("confirmacion.html", estado="incierto", mensaje="No recibimos una confirmación verificable del registro. Consulta con la autoescuela antes de volver a enviarlo."), 502
+        with conectar_admin() as conexion:
+            # Serializar solicitudes recientes del mismo documento y curso.
+            llave = f'{datos["documento"].upper()}:{curso}'
+            conexion.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", (llave,))
+            anterior = conexion.execute("""SELECT codigo_inscripcion FROM inscripciones
+                WHERE UPPER(documento) = %s AND curso = %s
+                AND eliminado_en IS NULL
+                AND fecha_inscripcion >= NOW() - INTERVAL '10 minutes'
+                ORDER BY fecha_inscripcion DESC LIMIT 1""",
+                (datos["documento"].upper(), curso)).fetchone()
+            if anterior:
+                return render_template("confirmacion.html", estado="ok", mensaje="Ya recibimos una solicitud reciente para este documento y curso. Consulta con la autoescuela antes de repetirla. La reserva está pendiente de verificar el pago.")
+            codigo = conexion.execute("""INSERT INTO inscripciones (
+                nombre, tipo_documento, documento, celular, correo, fecha_nacimiento,
+                sabe_leer, curso, tiene_c1, valor_curso, tipo_pago, comprobante,
+                autoriza_datos, version_politica, fecha_autorizacion
+            ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+            RETURNING codigo_inscripcion""", (
+                datos["nombre"], datos["tipo_documento"], datos["documento"],
+                datos["celular"], datos["correo"], nacimiento, datos["sabe_leer"],
+                curso, datos["tiene_c1"], int(precio), datos["tipo_pago"],
+                datos["comprobante"], True, datos["version_politica"],
+                datos["fecha_autorizacion"]
+            )).fetchone()[0]
+        # El contexto confirma la transacción antes de enviar a Google Sheets.
+    except Exception:
+        app.logger.error("No se pudo confirmar el guardado de la inscripcion en PostgreSQL")
+        return render_template("confirmacion.html", estado="incierto", mensaje="No pudimos confirmar el registro. Consulta con la autoescuela antes de volver a enviar la solicitud."), 503
+
+    # La copia en Sheets conserva el contrato existente. No almacenar la clave en Neon.
+    clave_api = os.environ.get("APPS_SCRIPT_SECRET", "")
+    sincronizada = False
+    if re.fullmatch(r"[0-9a-f]{64}", clave_api) and re.fullmatch(r"https://script\.google\.com/macros/s/[A-Za-z0-9_-]+/exec", GOOGLE_SCRIPT_URL):
+        copia = {k: ("'" + v if v.startswith(("=", "+", "-", "@")) else v) for k, v in datos.items()}
+        copia["api_secret"] = clave_api
+        try:
+            respuesta = requests.post(GOOGLE_SCRIPT_URL, json=copia, timeout=(5, 20))
+            respuesta.raise_for_status()
+            resultado = respuesta.json()
+            sincronizada = isinstance(resultado, dict) and resultado.get("success") is True and resultado.get("autorizacion_registrada") is True
+        except (requests.RequestException, ValueError):
+            app.logger.warning("No se pudo verificar la copia de la inscripcion en Sheets")
+    else:
+        app.logger.warning("Integracion con Apps Script no configurada")
+
+    if sincronizada:
+        try:
+            with conectar_admin() as conexion:
+                conexion.execute("""UPDATE inscripciones SET estado_sincronizacion = 'SINCRONIZADA',
+                    fecha_sincronizacion = NOW() WHERE codigo_inscripcion = %s""", (codigo,))
+        except Exception:
+            app.logger.warning("No se pudo actualizar el estado de sincronizacion")
+    else:
+        # Mantener PENDIENTE: un fallo de red no demuestra que Sheets no guardó.
+        # No reenviar automáticamente hasta implementar idempotencia en Apps Script.
+        app.logger.warning("Inscripcion conservada en PostgreSQL; copia en Sheets sin confirmar")
     return render_template("confirmacion.html", estado="ok", mensaje="Recibimos tu solicitud. La reserva queda pendiente de la verificación del pago por parte de la autoescuela.")
 
 # CREDENCIALES ADMINISTRATIVAS PERSISTENTES (PostgreSQL)
