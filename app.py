@@ -792,6 +792,60 @@ def exportar_inscripciones():
     return respuesta
 
 
+# COMPARACION ADMINISTRATIVA (SOLO LECTURA)
+@app.post("/admin/inscripciones/verificar")
+def verificar_inscripciones():
+    if not sesion_admin_valida():
+        return redirect(url_for("admin_login"))
+    token = session.get("csrf_inscripciones", "")
+    if not token or not hmac.compare_digest(token.encode(), request.form.get("csrf_token", "").encode()):
+        abort(400, description="Formulario inválido o vencido.")
+    clave = os.environ.get("APPS_SCRIPT_SECRET", "")
+    if not re.fullmatch(r"[0-9a-f]{64}", clave) or not re.fullmatch(r"https://script\.google\.com/macros/s/[A-Za-z0-9_-]+/exec", GOOGLE_SCRIPT_URL):
+        abort(503, description="Integración con Sheets no configurada.")
+    try:
+        from collections import Counter
+        from uuid import UUID
+        from psycopg.rows import dict_row
+        respuesta = requests.post(GOOGLE_SCRIPT_URL, json={"accion": "inventario", "api_secret": clave}, timeout=(5, 20))
+        respuesta.raise_for_status()
+        inventario = respuesta.json()
+        if not isinstance(inventario, dict) or inventario.get("success") is not True or inventario.get("accion") != "inventario":
+            raise ValueError("Inventario no confirmado")
+        def validar_codigos(lista):
+            if not isinstance(lista, list) or len(lista) > 100000:
+                raise ValueError("Lista inválida")
+            if any(not isinstance(c, str) or str(UUID(c)) != c for c in lista):
+                raise ValueError("Código inválido")
+            return lista
+        conteo = Counter(validar_codigos(inventario["codigos"]))
+        incompletos = set(validar_codigos(inventario["incompletos"]))
+        sin_codigo = inventario["sin_codigo"]
+        invalidos = inventario["invalidos"]
+        if any(type(x) is not int or x < 0 for x in (sin_codigo, invalidos)) or not incompletos.issubset(conteo):
+            raise ValueError("Inventario inconsistente")
+        with conectar_admin() as conexion:
+            with conexion.cursor(row_factory=dict_row) as cursor:
+                filas = cursor.execute("""SELECT id, codigo_inscripcion, curso, eliminado_en,
+                    fecha_inscripcion AT TIME ZONE 'America/Bogota' AS fecha
+                    FROM inscripciones ORDER BY id DESC LIMIT 20001""").fetchall()
+        if len(filas) > 20000:
+            raise ValueError("Límite de verificación excedido")
+        conocidos = {str(f["codigo_inscripcion"]) for f in filas}
+        activos = [f for f in filas if f["eliminado_en"] is None]
+        faltantes = [f for f in activos if str(f["codigo_inscripcion"]) not in conteo]
+        anomalos = [f for f in activos if conteo[str(f["codigo_inscripcion"])] > 1 or str(f["codigo_inscripcion"]) in incompletos]
+        presentes = len(activos) - len(faltantes) - len(anomalos)
+        huerfanos = len(set(conteo) - conocidos)
+        eliminados_en_sheets = sum(str(f["codigo_inscripcion"]) in conteo for f in filas if f["eliminado_en"] is not None)
+    except Exception:
+        app.logger.warning("No se pudo verificar inventario de inscripciones")
+        abort(503, description="No se pudo confirmar el inventario. No se ha restaurado ni modificado ningún registro.")
+    return render_template("admin_verificacion.html", total=len(activos), presentes=presentes,
+        faltantes=faltantes, anomalos=anomalos, sin_codigo=sin_codigo, invalidos=invalidos,
+        huerfanos=huerfanos, eliminados_en_sheets=eliminados_en_sheets)
+
+
 @app.route("/logout")
 def logout():
 
@@ -808,7 +862,7 @@ def logout():
 # ==================================================
 @app.after_request
 def integrar_accesibilidad_global(respuesta):
-    if request.endpoint in {"admin_login", "admin", "logout", "cambiar_clave", "admin_inscripciones", "exportar_inscripciones"}:
+    if request.endpoint in {"admin_login", "admin", "logout", "cambiar_clave", "admin_inscripciones", "exportar_inscripciones", "verificar_inscripciones"}:
         respuesta.headers["Cache-Control"] = "no-store"
     # No modificar archivos estáticos, redirecciones ni respuestas no HTML.
     if (respuesta.mimetype != "text/html" or respuesta.is_streamed
