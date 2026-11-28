@@ -1,347 +1,62 @@
 <!DOCTYPE html>
 <html lang="es">
-
 <head>
-
-<meta charset="UTF-8">
-
-<meta name="viewport"
-content="width=device-width, initial-scale=1.0">
-
-<title>
-Panel Administrativo
-</title>
-
-<style>
-
-*{
-margin:0;
-padding:0;
-box-sizing:border-box;
-font-family:Arial,sans-serif;
-}
-
-body{
-
-background:#f4f7fb;
-padding:40px;
-
-}
-
-.header{
-
-background:white;
-padding:25px;
-border-radius:20px;
-box-shadow:0 5px 20px rgba(0,0,0,.08);
-margin-bottom:25px;
-
-}
-
-h1{
-
-color:#0d6efd;
-
-}
-
-.menu-admin{
-
-display:flex;
-gap:15px;
-margin-top:20px;
-flex-wrap:wrap;
-
-}
-
-.btn{
-
-padding:12px 20px;
-border:none;
-border-radius:12px;
-cursor:pointer;
-font-size:15px;
-font-weight:bold;
-text-decoration:none;
-display:inline-block;
-
-}
-
-.btn-verde{
-
-background:#198754;
-color:white;
-
-}
-
-.btn-azul{
-
-background:#0d6efd;
-color:white;
-
-}
-
-.btn-rojo{
-
-background:#dc3545;
-color:white;
-
-}
-
-.card{
-
-background:white;
-padding:25px;
-border-radius:20px;
-box-shadow:0 5px 20px rgba(0,0,0,.08);
-
-}
-
-table{
-
-width:100%;
-border-collapse:collapse;
-
-}
-
-th{
-
-background:#0d6efd;
-color:white;
-padding:15px;
-
-}
-
-td{
-
-padding:15px;
-border-bottom:1px solid #eee;
-
-}
-
-input{
-
-width:100%;
-padding:10px;
-border:1px solid #ddd;
-border-radius:10px;
-
-}
-
-.guardar{
-
-margin-top:20px;
-padding:15px 25px;
-background:#198754;
-color:white;
-border:none;
-border-radius:12px;
-font-size:16px;
-font-weight:bold;
-cursor:pointer;
-
-}
-.stats{
-
-display:grid;
-
-grid-template-columns:
-repeat(auto-fit,minmax(180px,1fr));
-
-gap:20px;
-
-margin-bottom:25px;
-
-}
-
-.stat-card{
-
-background:white;
-
-padding:25px;
-
-border-radius:20px;
-
-text-align:center;
-
-box-shadow:
-0 5px 20px rgba(0,0,0,.08);
-
-}
-
-.stat-card h3{
-
-font-size:40px;
-
-}
-
-.stat-card h2{
-
-margin-top:10px;
-
-color:#0d6efd;
-
-}
-
-.stat-card p{
-
-margin-top:10px;
-
-color:#777;
-
-}
-
-</style>
-
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Panel administrativo | Autoescuela SUROESTE</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/admin_panel.css') }}">
 </head>
-
-<body>
-
-<div class="header">
-
-<h1>
-
-🚗 Autoescuela SUROESTE
-
-</h1>
-
-<p>
-
-Panel Administrativo
-
-</p>
-
-<div class="menu-admin">
-
-<a
-class="btn btn-verde"
-target="_blank"
-href="https://docs.google.com/spreadsheets/d/1uhB6qw2P32S50GGEE6X8SrAjXQZ6VqXeHJDh9c8ND-k/edit#gid=1504787890">
-
-📊 Dashboard
-
-</a>
-
-<a
-class="btn btn-azul"
-target="_blank"
-href="https://docs.google.com/spreadsheets/d/1uhB6qw2P32S50GGEE6X8SrAjXQZ6VqXeHJDh9c8ND-k/edit">
-
-📋 Ver Inscripciones
-
-</a>
-
-<a
-class="btn btn-rojo"
-href="/logout">
-
-🚪 Cerrar Sesión
-
-</a>
-
+<body class="ad-body">
+<a class="ad-skip" href="#ad-main">Saltar al contenido</a>
+<div class="ad-layout">
+  <aside class="ad-sidebar">
+    <div class="ad-brand"><img src="{{ url_for('static', filename='img/logo.jpg') }}" alt="" width="48" height="48"><div><strong>Autoescuela SUROESTE</strong><span>Administración</span></div></div>
+    <nav class="ad-nav" aria-label="Navegación administrativa">
+      <span class="ad-nav-label">GESTIÓN</span>
+      <a href="#resumen"><i class="fa-solid fa-chart-pie" aria-hidden="true"></i> Resumen</a>
+      <a href="#precios"><i class="fa-solid fa-sliders" aria-hidden="true"></i> Precios</a>
+      <span class="ad-nav-label">GOOGLE SHEETS</span>
+      <a href="https://docs.google.com/spreadsheets/d/1uhB6qw2P32S50GGEE6X8SrAjXQZ6VqXeHJDh9c8ND-k/edit#gid=1504787890" target="_blank" rel="noopener noreferrer"><i class="fa-solid fa-chart-column" aria-hidden="true"></i> Dashboard externo <span class="ad-sr">(nueva pestaña)</span><i class="fa-solid fa-arrow-up-right-from-square ad-external" aria-hidden="true"></i></a>
+      <a href="https://docs.google.com/spreadsheets/d/1uhB6qw2P32S50GGEE6X8SrAjXQZ6VqXeHJDh9c8ND-k/edit" target="_blank" rel="noopener noreferrer"><i class="fa-solid fa-list" aria-hidden="true"></i> Ver inscripciones <span class="ad-sr">(nueva pestaña)</span><i class="fa-solid fa-arrow-up-right-from-square ad-external" aria-hidden="true"></i></a>
+      <a class="ad-logout" href="{{ url_for('logout') }}"><i class="fa-solid fa-arrow-right-from-bracket" aria-hidden="true"></i> Cerrar sesión</a>
+    </nav>
+  </aside>
+  <main id="ad-main" class="ad-main" tabindex="-1">
+    <header class="ad-top"><div><p class="ad-eyebrow">GESTIÓN ADMINISTRATIVA</p><h1>Panel administrativo</h1><p class="ad-muted">Consulta las inscripciones y administra las tarifas de los cursos.</p></div><div class="ad-user"><i class="fa-solid fa-user-shield" aria-hidden="true"></i> Administrador</div></header>
+    <section id="resumen" aria-labelledby="ad-resumen-title">
+      <div class="ad-heading"><div><h2 id="ad-resumen-title">Resumen de inscripciones</h2><p class="ad-muted">Datos recibidos de Google Sheets</p></div></div>
+      {% set categorias = [('A2', 'Motocicleta', a2, 'fa-motorcycle'), ('B1', 'Vehículo particular', b1, 'fa-car'), ('C1', 'Servicio público', c1, 'fa-taxi'), ('C2', 'Vehículo pesado', c2, 'fa-truck'), ('Promociones', 'Cursos combinados', promo, 'fa-tags')] %}
+      <div class="ad-stats">
+        <article class="ad-stat ad-stat-total"><i class="fa-solid fa-users" aria-hidden="true"></i><p>Total de inscritos</p><strong>{{ total }}</strong><small>Todas las categorías</small></article>
+        {% for codigo, descripcion, cantidad, icono in categorias %}
+        <article class="ad-stat"><i class="fa-solid {{ icono }}" aria-hidden="true"></i><p>{{ codigo }}</p><strong>{{ cantidad }}</strong><small>{{ descripcion }}</small></article>
+        {% endfor %}
+      </div>
+      <section class="ad-panel ad-distribution" aria-labelledby="ad-distribution-title">
+        <h3 id="ad-distribution-title">Distribución por categoría</h3>
+        {% for codigo, descripcion, cantidad, icono in categorias %}
+        {% set porcentaje = ((cantidad|int * 100 / (total|int)) if total|int > 0 else 0) %}
+        <div class="ad-bar-row"><span>{{ codigo }}</span><progress class="ad-track" max="100" value="{{ [100, [0, porcentaje]|max]|min }}" aria-label="Porcentaje de inscripciones {{ codigo }}"></progress><strong>{{ cantidad }}</strong></div>
+        {% endfor %}
+      </section>
+    </section>
+    <section id="precios" class="ad-panel ad-prices" aria-labelledby="ad-precios-title">
+      <div class="ad-heading"><div><h2 id="ad-precios-title">Administración de precios</h2><p class="ad-muted">Tarifas expresadas en pesos colombianos (COP).</p></div></div>
+      {% if error %}<p class="ad-alert" role="alert">{{ error }}</p>{% endif %}
+      {% if mensaje %}<p class="ad-notice" role="status">{{ mensaje }}</p>{% endif %}
+      {% set nombres = {'A2':'Motocicleta A2','B1':'Particular B1','C1':'Servicio público C1','C2':'Vehículo pesado C2','A2+B1':'Promoción A2 + B1','A2+C1':'Promoción A2 + C1','LICENCIA':'Licencia individual','LICENCIA_PROMO':'Licencia promoción'} %}
+      <form method="POST" action="{{ url_for('admin') }}" id="ad-price-form">
+        <p id="ad-price-help" class="ad-help">Edita el valor correspondiente y guarda los cambios. Los puntos separan los miles.</p>
+        <table class="ad-table"><thead><tr><th scope="col">Concepto</th><th scope="col">Tarifa (COP)</th></tr></thead><tbody>
+        {% for fila in datos %}
+          <tr><th scope="row"><label for="ad-price-{{ loop.index }}">{{ nombres.get(fila[0], fila[0]) }}</label><small>{{ fila[0] }}</small></th><td><div class="ad-input-wrap"><span aria-hidden="true">$</span><input id="ad-price-{{ loop.index }}" type="text" name="{{ fila[0] }}" value="{{ '{:,}'.format(fila[1]|int).replace(',', '.') }}" inputmode="numeric" pattern="[0-9]+(\.[0-9]{3})*" maxlength="20" required aria-describedby="ad-price-help" autocomplete="off"></div></td></tr>
+        {% endfor %}
+        </tbody></table>
+        <div class="ad-actions"><button type="reset" class="ad-button ad-secondary">Restablecer edición</button><button type="submit" class="ad-button ad-primary"><i class="fa-solid fa-floppy-disk" aria-hidden="true"></i> Guardar cambios</button></div>
+      </form>
+    </section>
+    <footer class="ad-footer">Autoescuela SUROESTE · Gestión de solicitudes y tarifas</footer>
+  </main>
 </div>
-
-</div>
-
-<div class="stats">
-
-<div class="stat-card">
-<h3>👥</h3>
-<h2>{{total}}</h2>
-<p>Total Inscritos</p>
-</div>
-
-<div class="stat-card">
-<h3>🏍️</h3>
-<h2>{{a2}}</h2>
-<p>Categoría A2</p>
-</div>
-
-<div class="stat-card">
-<h3>🚘</h3>
-<h2>{{b1}}</h2>
-<p>Categoría B1</p>
-</div>
-
-<div class="stat-card">
-<h3>🚕</h3>
-<h2>{{c1}}</h2>
-<p>Categoría C1</p>
-</div>
-
-<div class="stat-card">
-<h3>🚛</h3>
-<h2>{{c2}}</h2>
-<p>Categoría C2</p>
-</div>
-
-<div class="stat-card">
-<h3>⭐</h3>
-<h2>{{promo}}</h2>
-<p>Promociones</p>
-</div>
-
-</div>
-
-<div class="card">
-
-<h2>
-⚙️ Administración de Precios
-</h2>
-
-<br>
-
-
-<table>
-
-<tr>
-
-<th>
-Concepto
-</th>
-
-<th>
-Precio
-</th>
-
-</tr>
-
-{% for fila in datos %}
-
-<tr>
-
-<td>
-
-{{fila[0]}}
-
-</td>
-
-<td>
-
-<input
-type="text"
-name="{{fila[0]}}"
-value="{{ "{:,}".format(fila[1]|int).replace(",", ".") }}">
-
-</td>
-
-</tr>
-
-{% endfor %}
-
-</table>
-
-<button
-class="guardar"
-type="submit">
-
-💾 Guardar Cambios
-
-</button>
-
-</form>
-
-</div>
-
 </body>
-
 </html>
